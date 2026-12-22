@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRISM BREAK</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #efeafc; color: #130e29; font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
+#canvas { display: block; position: absolute; inset: 0; outline: none; }
+#load { position: absolute; inset: 0; background: linear-gradient(#cfd8ff, #f3e9fb 55%, #ffe6da); display: flex; flex-direction: column; justify-content: center; padding-left: 7vw; gap: 26px; transition: opacity .5s; }
+#load.done { opacity: 0; pointer-events: none; }
+h1 { margin: 0; font-size: clamp(56px, 10vw, 150px); line-height: .84; font-weight: 900; letter-spacing: -.03em; }
+#bar { width: min(560px, 80vw); height: 20px; background: #130e29; transform: skewX(-12deg); overflow: hidden; }
+#fill { width: 0; height: 100%; background: linear-gradient(90deg, #ff296b, #ff800d, #ffdb1a, #26e66b, #1ab3ff, #8c40ff) 0 0 / min(560px, 80vw) 100%; transition: width .2s; }
+#msg { margin: 0; font-size: 20px; max-width: 34em; }
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
+<div id="load"><h1>PRISM<br>BREAK</h1><div id="bar"><div id="fill"></div></div><p id="msg" role="status">Loading the city</p></div>
+<script src="index.js"></script>
+<script>
+const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":12202988,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, load = document.getElementById('load'), fill = document.getElementById('fill'), msg = document.getElementById('msg');
+const fail = t => { load.classList.remove('done'); document.getElementById('bar').style.display = 'none'; msg.textContent = t; };
+// test flags (?args=--bot,--depth=4) are only read when the page is served from this computer
+if (['localhost', '127.0.0.1'].includes(location.hostname)) { const a = new URLSearchParams(location.search).get('args'); if (a) cfg.args = ['--', ...a.split(',')]; }
+// browsers play the game's sounds without its limiter, so loud moments would crackle: put one in front of the speakers
+const plug = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (to, ...x) {
+	const c = this.context; if (to !== c.destination || this === c.prismOut) return plug.call(this, to, ...x);
+	if (!c.prismIn) { const l = c.prismIn = c.createDynamicsCompressor(), g = c.prismOut = c.createGain(); l.threshold.value = -9; l.knee.value = 4; l.ratio.value = 20; l.attack.value = .002; l.release.value = .12; g.gain.value = .62; plug.call(l, g); plug.call(g, c.destination); }
+	return plug.call(this, c.prismIn, ...x);
+};
+window.prismReady = () => { load.classList.add('done'); document.getElementById('canvas').focus(); };
+// Ctrl+W and friends while playing: ask before losing the run
+addEventListener('beforeunload', e => { if (document.pointerLockElement) { e.preventDefault(); e.returnValue = ''; } });
+document.getElementById('canvas').addEventListener('contextmenu', e => e.preventDefault());
+const missing = Engine.getMissingFeatures({ threads: false });
+if (location.protocol === 'file:') fail('Browsers cannot run the game straight from a file. Start it with play_web.bat instead.');
+else if (missing.length) fail('This browser is missing something the game needs: ' + missing.join(', '));
+else if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) fail('PRISM BREAK needs a keyboard and mouse. Open it on a computer.');
+else warm().catch(() => {}).then(() => new Engine(cfg).startGame({ onProgress: (now, all) => { const k = all > 0 ? now / all : 0; bar(.6 + k * .32); if (k >= 1) msg.textContent = 'Opening the doors'; } }))
+	.then(() => bar(1), e => fail('The game could not start: ' + (e && e.message || e)));
+
+function bar(k) { fill.style.width = k * 100 + '%'; }
+// Windows browsers take seconds per shader and the game asks for them one by one. So compile them all side by side here, in the
+// game's own WebGL context, and hand each finished program over when the engine links the same source.
+async function warm() {
+	const canvas = document.getElementById('canvas'), r = await fetch('shaders.json'); if (!r.ok || new URLSearchParams(location.search).has('nowarm')) return;
+	fetch(cfg.executable + '.wasm').catch(() => {}); fetch(cfg.mainPack || cfg.executable + '.pck').catch(() => {});   // download meanwhile
+	const { lines, progs, attrs } = await r.json(), gl = canvas.getContext('webgl2', attrs), par = gl && gl.getExtension('KHR_parallel_shader_compile'); if (!gl) return;
+	msg.textContent = 'Mixing the paint';
+	// lights this game never uses: leaving them out cuts most of the compile time
+	const slim = t => /DISABLE_LIGHT_AREA/.test(t) ? t.replace('\n', '\n#define DISABLE_LIGHT_SPOT\n#define DISABLE_LIGHT_AREA\n#define DISABLE_LIGHTMAP\n#define DISABLE_REFLECTION_PROBE\n') : t;
+	const o = {}; for (const k of ['createProgram', 'createShader', 'shaderSource', 'compileShader', 'getShaderParameter', 'attachShader', 'linkProgram', 'getProgramParameter', 'bindAttribLocation', 'transformFeedbackVaryings', 'deleteProgram']) o[k] = gl[k].bind(gl);
+	const key = (s, b, t) => s.join('\0') + '\0' + JSON.stringify([b, t]), ready = new Map(), known = new Map(), live = [];
+	const shader = (type, t) => { if (!known.has(t)) { const s = o.createShader(type); o.shaderSource(s, slim(t)); o.compileShader(s); known.set(t, s); } return known.get(t); };
+	const t0 = performance.now(); let n0 = 0;
+	for (const q of progs) {
+		const src = q.s.map(runs => { const a = []; for (let i = 0; i < runs.length; i += 2) for (let n = 0; n < runs[i + 1]; n++) a.push(lines[runs[i] + n]); return a.join('\n'); });
+		const p = o.createProgram(); o.attachShader(p, shader(gl.VERTEX_SHADER, src[0])); o.attachShader(p, shader(gl.FRAGMENT_SHADER, src[1]));
+		for (const [i, n] of q.b) o.bindAttribLocation(p, i, n); if (q.t) o.transformFeedbackVaryings(p, ...q.t); o.linkProgram(p); live.push(p); ready.set(key(src, q.b, q.t), p);
+		if (!par) { o.getProgramParameter(p, gl.LINK_STATUS); bar(.02 + .58 * ++n0 / progs.length); await new Promise(f => setTimeout(f, 0)); }   // Firefox: one at a time, but the page stays alive
+	}
+	gl.flush(); let left = par ? live : [];
+	while (left.length && performance.now() - t0 < 90000) { left = left.filter(p => !o.getProgramParameter(p, par.COMPLETION_STATUS_KHR)); bar(.02 + .58 * (1 - left.length / live.length)); await new Promise(f => setTimeout(f, 60)); }
+	const stat = window.warmed = { programs: live.length, ms: Math.round(performance.now() - t0), used: 0, missed: 0, failed: 0 };
+	// from here on the engine talks to the context through these
+	const info = new WeakMap(), source = new WeakMap(), alias = new WeakMap(), late = new WeakSet(), get = p => info.get(p) || (info.set(p, { s: [], b: [], t: null }), info.get(p)), real = p => alias.get(p) || p;
+	gl.shaderSource = (s, t) => { source.set(s, t); o.shaderSource(s, slim(t)); };
+	gl.compileShader = s => { if (known.has(source.get(s))) late.add(s); else o.compileShader(s); };
+	gl.getShaderParameter = (s, k) => late.has(s) && k === gl.COMPILE_STATUS ? true : o.getShaderParameter(s, k);
+	gl.attachShader = (p, s) => { get(p).s.push(s); o.attachShader(p, s); };
+	gl.bindAttribLocation = (p, i, n) => { get(p).b.push([i, n]); o.bindAttribLocation(p, i, n); };
+	gl.transformFeedbackVaryings = (p, v, m) => { get(p).t = [v, m]; o.transformFeedbackVaryings(p, v, m); };
+	gl.linkProgram = p => {
+		const d = get(p), src = d.s.map(s => source.get(s)); src.sort((a, b) => /gl_Position/.test(b) - /gl_Position/.test(a)); const k = key(src, d.b, d.t), hit = ready.get(k);
+		if (hit && o.getProgramParameter(hit, gl.LINK_STATUS)) { ready.delete(k); alias.set(p, hit); stat.used++; return; }
+		if (hit) stat.failed++; else stat.missed++;
+		for (const s of d.s) if (late.has(s)) { late.delete(s); o.compileShader(s); } o.linkProgram(p);
+	};
+	for (const k of ['useProgram', 'getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'uniformBlockBinding', 'getActiveUniform', 'getActiveUniforms', 'getActiveAttrib', 'getAttribLocation', 'getUniformIndices', 'getActiveUniformBlockParameter', 'getActiveUniformBlockName', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'validateProgram', 'deleteProgram']) { const f = gl[k].bind(gl); gl[k] = (p, ...x) => f(real(p), ...x); }
+}
+</script>
+</body>
+</html>
+

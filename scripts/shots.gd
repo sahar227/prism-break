@@ -1,0 +1,175 @@
+extends Node3D
+## Every projectile and floor shockwave in the game, simulated in one place.
+
+var list := []
+var waves := []
+var _pool: Array[MeshInstance3D] = []
+var _mesh: SphereMesh
+var _mat: ShaderMaterial
+
+func _ready() -> void:
+	G.shots = self
+	_mesh = SphereMesh.new(); _mesh.radius = 1; _mesh.height = 2; _mesh.radial_segments = 14; _mesh.rings = 7
+	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/orb.gdshader"); _mesh.material = _mat
+
+func _take(col: Color) -> MeshInstance3D:
+	var m: MeshInstance3D
+	if _pool.is_empty():
+		m = MeshInstance3D.new(); m.mesh = _mesh; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
+	else: m = _pool.pop_back(); m.visible = true
+	m.set_instance_shader_parameter("col", col); return m
+
+## o: dmg, r, life, enemy(bool), grav, bounce, home(Node), boom, weapon, tag, kind, long
+func fire(pos: Vector3, vel: Vector3, col: Color, o: Dictionary) -> Dictionary:
+	var s := {pos = pos, vel = vel, col = col, dmg = 5.0, r = 0.12, life = 3.0, enemy = false, grav = 0.0, bounce = 0, home = null, boom = 0.0, weapon = -1, tag = "", kind = "", long = 1.0, t = 0.0, pulse = 0.0}
+	s.merge(o, true); s.m = _take(col); list.append(s); _place(s); return s
+
+func eshot(pos: Vector3, dir: Vector3, speed: float, col: Color, dmg := 8.0, r := 0.26, o := {}) -> void:
+	var p := {dmg = dmg, r = r, enemy = true, life = 6.0}; p.merge(o, true)
+	fire(pos, dir.normalized() * speed, col, p)
+
+func _place(s: Dictionary) -> void:
+	var l: float = clampf(s.vel.length() * 0.012 * s.long, 1.0, 9.0) if not s.enemy else 1.0
+	var b := Basis()
+	if l > 1.2: b = Fx._along(s.vel.normalized())
+	s.m.global_transform = Transform3D(b.scaled_local(Vector3(s.r, s.r * l, s.r)), s.pos)
+
+func kill(i: int) -> void:
+	list[i].m.visible = false; _pool.append(list[i].m); list.remove_at(i)
+
+func clear(only_enemy := false) -> void:
+	for i in range(list.size() - 1, -1, -1):
+		if list[i].enemy or not only_enemy:
+			if only_enemy and i % 2 == 0: Fx.burst(list[i].pos, list[i].col, 3, 5)
+			kill(i)
+	for w in waves: w.m.queue_free()
+	waves.clear()
+
+## Expanding floor ring the player has to jump.
+func shockwave(pos: Vector3, col: Color, maxr := 26.0, speed := 15.0, dmg := 16.0) -> void:
+	var m := MeshInstance3D.new(); var t := TorusMesh.new(); t.inner_radius = 0.92; t.outer_radius = 1.0; t.rings = 64; t.ring_segments = 8
+	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = col * 2.2; mt.albedo_color.a = 1; t.material = mt; m.mesh = t
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.global_position = pos + Vector3.UP * 0.35
+	waves.append({m = m, r = 0.6, max = maxr, sp = speed, dmg = dmg, pos = pos, hit = false, col = col})
+
+func reflect(pos: Vector3, dir: Vector3, range_ := 5.5) -> int:
+	var n := 0
+	for s in list:
+		if s.enemy and s.pos.distance_to(pos) < range_ and (s.pos - pos).normalized().dot(dir) > 0.25:
+			var tgt = G.player.aim_target(60.0, 0.8)
+			var d: Vector3 = (tgt.center() - s.pos).normalized() if tgt else dir
+			s.enemy = false; s.vel = d * 70.0; s.dmg = maxf(45.0, s.dmg * 6); s.col = Color(1, 0.9, 0.3); s.life = 3.0; s.grav = 0.0; s.home = tgt; s.tag = "RETURN TO SENDER"; s.boom = 2.5
+			s.m.set_instance_shader_parameter("col", s.col); n += 1
+	return n
+
+func damage(col: Object, dmg: float, pos: Vector3, dir: Vector3, info := {}) -> bool:
+	if col == null or not is_instance_valid(col): return false
+	var own: Object = col.get_meta("own") if col.has_meta("own") else col
+	if own == null or not is_instance_valid(own) or not own.has_method("take_hit"): return false
+	info.collider = col
+	if G.player and G.player.over_t > 0: dmg *= 1.4
+	if info.get("dot", false): info.rc = false; return own.take_hit(dmg, pos, dir, info)
+	dmg *= Run.hit_mult(own, info); var ok: bool = own.take_hit(dmg, pos, dir, info)
+	if ok: Run.on_hit(own, dmg, pos)
+	return ok
+
+func blast(pos: Vector3, r: float, dmg: float, col: Color, info := {}, push := 13.0) -> void:
+	r *= maxf(0.5, Run.s.boom); Fx.explosion(pos, col, r); Fx.splat(pos, col, r * 0.75); Sfx.at("explode", pos, 4)
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var c: Vector3 = e.center(); var d: float = e.near(pos)
+		if d < r:
+			var i := info.duplicate(); i.push = push
+			damage(e, dmg * (1.0 - 0.55 * d / r), c, (c - pos).normalized() + Vector3.UP * 0.4, i)
+
+func _cluster(s: Dictionary, pos: Vector3) -> void:
+	for i in int(s.get("clus", 0)): var a := randf() * TAU; fire(pos + Vector3.UP * 0.2, Vector3(cos(a) * 7, 9, sin(a) * 7), G.rainbow(randf()), {dmg = s.dmg * 0.45, r = 0.14, weapon = s.weapon, life = 1.3, grav = 24.0, bounce = 1, boom = 2.6})
+
+func _drop(s: Dictionary, i: int) -> void:
+	if i < list.size() and is_same(list[i], s): kill(i); return
+	for k in list.size(): if is_same(list[k], s): kill(k); return
+
+func _physics_process(dt: float) -> void:
+	var sp := get_world_3d().direct_space_state
+	var pl = G.player
+	for i in range(list.size() - 1, -1, -1):
+		if i >= list.size(): continue
+		if i >= list.size(): continue   # a hit can clear the list (ultimate, second life, new room)
+		var s: Dictionary = list[i]
+		if s.enemy and G.frozen > 0.0:
+			if pl and s.pos.distance_to(pl.center()) < 1.0: Fx.burst(s.pos, s.col, 4, 5); _drop(s, i)
+			continue
+		s.t += dt; s.life -= dt
+		if s.life <= 0.0:
+			if s.boom > 0 and not s.enemy: blast(s.pos, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, s.pos)
+			_drop(s, i); continue
+		if s.home != null and is_instance_valid(s.home) and not s.home.is_queued_for_deletion():
+			var tp: Vector3 = s.home.center(); var v: float = s.vel.length()
+			s.vel = s.vel.lerp((tp - s.pos).normalized() * v, clampf(dt * s.get("turn", 9.0), 0, 1)).normalized() * v
+		s.vel.y -= s.grav * dt
+		var a: Vector3 = s.pos; var b: Vector3 = a + s.vel * dt
+		var q := PhysicsRayQueryParameters3D.create(a, b + s.vel.normalized() * s.r * 0.5, G.L_WORLD if s.enemy else G.L_WORLD | G.L_ENEMY)
+		var h := sp.intersect_ray(q)
+		if s.enemy and pl and not pl.dead:
+			var pc: Vector3 = pl.global_position; pc.y = clampf(b.y, pc.y + 0.3, pc.y + pl.height() - 0.2)
+			var cl := Geometry3D.get_closest_point_to_segment(pc, a, b)
+			if cl.distance_to(pc) < s.r + 0.38:
+				if pl.hurt(s.dmg, a - s.vel): Fx.burst(cl, s.col, 8, 7)
+				_drop(s, i); continue
+		if h:
+			var hitcol: Object = h.collider
+			var is_en: bool = not s.enemy and (hitcol.collision_layer & G.L_ENEMY) != 0
+			if s.kind == "hole" and not is_en or s.kind == "hole":
+				_hole(h.position + h.normal * 1.2, s); _drop(s, i); continue
+			if s.bounce > 0 and not is_en:
+				s.bounce -= 1; s.vel = s.vel.bounce(h.normal) * 0.78; s.pos = h.position + h.normal * (s.r + 0.03)
+				if not s.enemy: Sfx.at("gum_bounce", s.pos, -4); Fx.dab(h.position, s.col, 0.6); Fx.burst(s.pos, s.col, 5, 5)
+				_place(s); continue
+			if s.boom > 0.0 and not s.enemy: blast(h.position, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, h.position + h.normal * 0.4)
+			else:
+				if is_en: damage(hitcol, s.dmg, h.position, s.vel.normalized(), {weapon = s.weapon, tag = s.tag, push = 1.2})
+				elif not s.enemy: Fx.dab(h.position, s.col, randf_range(0.22, 0.42))
+				Fx.burst(h.position, s.col, 5 if not s.enemy else 4, 7, 0.09, 0.3, h.normal)
+			_drop(s, i); continue
+		s.pos = b; _place(s)
+	for i in range(waves.size() - 1, -1, -1):
+		if G.frozen > 0.0: break
+		if i >= waves.size(): continue
+		var w: Dictionary = waves[i]; w.r += w.sp * dt
+		if w.r > w.max: w.m.queue_free(); waves.remove_at(i); continue
+		var y: float = 1.0 + 6.0 / maxf(w.r, 1.0)
+		w.m.scale = Vector3(w.r, minf(w.r, y) * (1.0 - 0.6 * w.r / w.max) * 1.6, w.r)
+		if pl and not pl.dead and not w.hit:
+			var dv: Vector3 = pl.global_position - w.pos; var fl := Vector2(dv.x, dv.z).length()
+			if absf(fl - w.r) < 0.8 and dv.y < 0.95 and dv.y > -1.5:
+				w.hit = true; pl.hurt(w.dmg, w.pos); pl.velocity.y = 9.0
+
+func _hole(pos: Vector3, s: Dictionary) -> void:
+	Sfx.at("blackhole", pos, 5)
+	var n := Node3D.new(); add_child(n); n.global_position = pos
+	var core := MeshInstance3D.new(); var sm := SphereMesh.new(); var mt := StandardMaterial3D.new(); mt.albedo_color = Color(0.03, 0.0, 0.08); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mt; core.mesh = sm; n.add_child(core)
+	for i in 3:
+		var t := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.95 + i * 0.35; tm.outer_radius = 1.05 + i * 0.35; var m2 := StandardMaterial3D.new()
+		m2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m2.albedo_color = G.RAINBOW[i * 2] * 2.0; tm.material = m2; t.mesh = tm; t.rotation = Vector3(randf() * 3, randf() * 3, 0); n.add_child(t)
+	var life := 2.1; var acc := 0.0
+	while life > 0:
+		await get_tree().physics_frame
+		if not is_instance_valid(n): return
+		var dt := get_physics_process_delta_time(); life -= dt; acc += dt
+		n.scale = Vector3.ONE * (0.5 + 0.9 * minf(1.0, (2.1 - life) * 3)) * (1.0 + 0.08 * sin(life * 40)) * minf(1.0, life * 6 + 0.2)
+		n.rotate_y(dt * 9)
+		for c in range(1, 4): n.get_child(c).rotate_object_local(Vector3.RIGHT, dt * (4 + c * 2))
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if e.has_method("pull"):
+				var dv: Vector3 = pos - e.center()
+				if dv.length() < 13.0: e.pull(dv.normalized() * (1.0 + 10.0 / maxf(dv.length(), 1.0)) * 60.0 * dt)
+		if acc > 0.05:
+			acc = 0.0
+			for k in 4:
+				var o := Fx._rv() * randf_range(4, 9); Fx._emit(Fx.sparks, pos + o, -o * 3.2 + o.cross(Vector3.UP) * 1.2, G.rainbow(randf()) * 2.0, 0.13, 0.32, 0, 0)
+			for e in get_tree().get_nodes_in_group("enemy"):
+				if e.near(pos) < 3.4: damage(e, 7, e.center(), Vector3.UP, {weapon = 3, quiet = true})
+	n.queue_free()
+	for i in 5: Fx.ring(pos, G.RAINBOW[i], 6 + i * 2.5, 0.4 + i * 0.12, Fx._rv())
+	Fx.confetti(pos, Color.WHITE, 60, 18, 0.22, true); Sfx.at("explode_big", pos, 5); G.hitstop(50)
+	blast(pos, 8.0, 150, s.col, {weapon = 3, tag = "SPAGHETTIFIED"}, 22)
