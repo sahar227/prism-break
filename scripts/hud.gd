@@ -36,6 +36,8 @@ var sel := 0
 var lineup_on := false
 var picking := false
 var picked := ""
+var _fus := ""
+var _ft := 0.0
 var _ids := []
 var _ptitle := ""
 
@@ -125,14 +127,16 @@ func _cards() -> void:
 		var u: Dictionary = Run.info(id); var c: Color = u.col; var b := Button.new(); b.custom_minimum_size = Vector2(330, 400); row.add_child(b); b.pivot_offset = Vector2(165, 200)
 		var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.97, 0.97, 1.0); sb.set_corner_radius_all(14); var hv := sb.duplicate(); hv.border_color = c; hv.set_border_width_all(9); b.add_theme_stylebox_override("normal", sb); for k in ["hover", "focus", "pressed"]: b.add_theme_stylebox_override(k, hv)
 		b.focus_entered.connect(func(): var tw := b.create_tween(); tw.tween_property(b, "scale", Vector2.ONE * 1.06, 0.12)); b.focus_exited.connect(func(): var tw := b.create_tween(); tw.tween_property(b, "scale", Vector2.ONE, 0.12)); b.mouse_entered.connect(func(): Sfx.play("ui_hover", -4); b.grab_focus()); b.pressed.connect(_choose.bind(id))
-		var top := Control.new(); top.set_anchors_preset(Control.PRESET_FULL_RECT); top.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(top); top.draw.connect(func(): var r := StyleBoxFlat.new(); r.bg_color = c; r.set_corner_radius_all(10); r.draw(top.get_canvas_item(), Rect2(12, 12, 306, 158)); _icon(top, Vector2(165, 91), u.i, u.get("gun", int(id.substr(4)) if id.begins_with("gun:") else 0)))
+		var top := Control.new(); top.set_anchors_preset(Control.PRESET_FULL_RECT); top.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(top); top.draw.connect(func(): var r := StyleBoxFlat.new(); r.bg_color = c; r.set_corner_radius_all(10); r.draw(top.get_canvas_item(), Rect2(12, 12, 306, 158)); _icon(top, Vector2(165, 91), u.i, u.get("gun", u.get("gi", int(id.substr(4)) if id.begins_with("gun:") else 0))))
 		var x := VBoxContainer.new(); x.position = Vector2(24, 182); x.size = Vector2(282, 200); x.mouse_filter = Control.MOUSE_FILTER_IGNORE; x.add_theme_constant_override("separation", 5); b.add_child(x)
-		var lv: int = Run.got.get(id, 0); for l in [_lab(Run.RARITY[u.r] + ("     LEVEL %d" % (lv + 1) if lv > 0 else ""), 16, fnum, c.darkened(0.4)), _wrap(u.n, 23, disp, 282), _wrap(u.d, 21, fnum, 282)]: l.mouse_filter = Control.MOUSE_FILTER_IGNORE; x.add_child(l)
+		var lv: int = Run.got.get(id, 0); for l in [_lab(u.tier + ("     LEVEL %d" % (lv + 1) if lv > 0 else ""), 16, fnum, c.darkened(0.4)), _wrap(u.n, 23, disp, 282), _wrap(u.d, 21, fnum, 282)]: l.mouse_filter = Control.MOUSE_FILTER_IGNORE; x.add_child(l)
+		var hi := Run.hint(id) if Run.UP.has(id) else ""
+		if hi: var hl := _wrap(hi, 15, fnum, 262, G.RAINBOW[5].darkened(0.1) if not hi.begins_with("COMP") else Color("e0148a")); hl.position = Vector2(24, 336); hl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(hl)
 		var kl := _lab(str(i + 1), 18, disp, Color(INK, 0.4)); kl.position = Vector2(294, 366); kl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(kl)
 		b.scale = Vector2(0.01, 1); var tw := b.create_tween(); tw.tween_interval(i * 0.07); tw.tween_property(b, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); if i == 0: b.grab_focus.call_deferred()
 		i += 1
 	var rr := HBoxContainer.new(); rr.alignment = BoxContainer.ALIGNMENT_CENTER; rr.add_theme_constant_override("separation", 20); v.add_child(rr)
-	if not _ids[0].begins_with("gun:") and Run.rerolls > 0: rr.add_child(_btn("REROLL   %d LEFT" % Run.rerolls, func(): Run.rerolls -= 1; var mr: int = _ids.map(func(k): return Run.info(k).r).min(); _ids = Run.offer(3, mini(mr, 1)); _cards(), G.RAINBOW[4]))
+	if Run.UP.has(_ids[0]) and not Run.UP[_ids[0]].has("pact") and Run.rerolls > 0: rr.add_child(_btn("REROLL   %d LEFT" % Run.rerolls, func(): Run.rerolls -= 1; _ids = Run.reoffer(); _cards(), G.RAINBOW[4]))
 	rr.add_child(_btn("SKIP   +20 SHARDS", func(): Run.add_shards(20); _choose(""), G.RAINBOW[2].darkened(0.25)))
 func _choose(id: String) -> void:
 	if not picking: return
@@ -162,6 +166,8 @@ func _icon(n: Control, c: Vector2, k: String, gun := 0, s := 1.0, col := Color.W
 				0: P.call([[-54, -20], [50, -20], [58, -8], [50, 6], [-54, 6]]); P.call([[-44, 6], [-16, 6], [-24, 42], [-50, 42]])
 				1: P.call([[-54, -14], [8, -14], [8, 10], [-54, 10]]); P.call([[8, -14], [54, -34], [54, 30], [8, 10]]); P.call([[-46, 10], [-22, 10], [-30, 42], [-52, 42]])
 				2: P.call([[-60, -4], [64, -8], [64, 0], [-60, 10]]); P.call([[-22, -22], [16, -22], [16, -12], [-22, -12]]); P.call([[-44, 8], [-24, 8], [-32, 38], [-50, 38]])
+				4: _arc(n, c + Vector2(0, -6) * s, 34 * s, 0, TAU, 28, col, 14 * s); _circ(n, c + Vector2(0, -6) * s, 10 * s, col); P.call([[-14, 26], [10, 26], [2, 56], [-20, 56]])
+				5: for i in 8: var a := i * TAU / 8; _poly(n, PackedVector2Array([c + Vector2(0, -56 * s).rotated(a), c + Vector2(11 * s, -26 * s).rotated(a), c + Vector2(-11 * s, -26 * s).rotated(a)]), col); if i == 0: _circ(n, c, 22 * s, col)
 				3: _circ(n, c + Vector2(-6, -16) * s, 26 * s, col); P.call([[-54, -4], [54, -4], [54, 16], [-54, 16]]); P.call([[-46, 16], [-22, 16], [-30, 46], [-52, 46]])
 
 func start() -> void: menu.visible = false; mode = "play"
@@ -200,11 +206,15 @@ func _lock_watch(rd: float) -> void:   # Esc in a browser only releases the mous
 	if _had or _wait > 1.5: _had = false; _wait = 0.0; _lost = Time.get_ticks_msec(); _pause(true)
 func _pause_menu() -> void:
 	mode = "pause"; var v := _col(); _veil(); v.add_child(_lab("PAUSED", 72, disp)); v.add_child(_btn("RESUME", _resume, G.RAINBOW[3])); v.add_child(_btn("SETTINGS", func(): _settings(_pause_menu), G.RAINBOW[5])); v.add_child(_btn("ABANDON RUN", func(): _pause(false); G.playing = false; G.level.gen += 1; results(false), G.RAINBOW[1]))
-	var k := _lab(G.keys("WASD move   SPACE jump x2   SHIFT dash   CTRL slide, slam in air\nLMB fire   RMB alt fire   E grapple   F kick / parry   R reload   Q ultimate   1-4 or wheel swap"), 18, fnum, Color.WHITE); k.add_theme_constant_override("outline_size", 8); k.add_theme_color_override("font_outline_color", INK); v.add_child(k); _first(v)
+	var k := _lab(G.keys("WASD move   SPACE jump x2   SHIFT dash   CTRL slide, slam in air\nLMB fire   RMB alt fire   E grapple   F kick / parry   R reload   Q ultimate   1-6 or wheel swap"), 18, fnum, Color.WHITE); k.add_theme_constant_override("outline_size", 8); k.add_theme_color_override("font_outline_color", INK); v.add_child(k); _first(v)
 	if Run.order:
 		var b := _panel(Color(1, 1, 1, 0.93), 22); menu.add_child(b); b.grow_horizontal = Control.GROW_DIRECTION_BEGIN; b.grow_vertical = Control.GROW_DIRECTION_BOTH; b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); b.offset_right = -70; b.offset_left = -70; var g := VBoxContainer.new(); g.add_theme_constant_override("separation", 5); b.add_child(g); g.add_child(_lab("UPGRADES", 24, disp))
 		var gr := GridContainer.new(); gr.columns = 1 if Run.order.size() < 13 else 2; gr.add_theme_constant_override("h_separation", 26); g.add_child(gr)
-		for id in Run.order: var u: Dictionary = Run.info(id); var l := _lab("%s%s" % [u.n, "  x%d" % Run.got[id] if Run.got[id] > 1 else ""], 17, fnum, u.col.darkened(0.42)); l.tooltip_text = u.d; l.mouse_filter = Control.MOUSE_FILTER_STOP; gr.add_child(l)
+		for id in Run.order: var u: Dictionary = Run.info(id); var c: int = Run.got.get(id, 1); var l := _lab("%s%s" % [u.n, "  x%d" % c if c > 1 else ""], 17, fnum, u.col.darkened(0.42)); l.tooltip_text = u.d; l.mouse_filter = Control.MOUSE_FILTER_STOP; gr.add_child(l)
+		var half: Array = Run.FUSE.keys().filter(func(f): return not f in Run.fused and Run.FUSE[f].need.any(func(k): return Run.got.has(k)))
+		if half:
+			_gap(g, 6); g.add_child(_lab("FUSIONS IN REACH", 20, disp))
+			for f in half.slice(0, 7): var x: Dictionary = Run.FUSE[f]; var miss: String = x.need.filter(func(k): return not Run.got.has(k))[0]; var l := _lab("%s   needs %s" % [x.n, Run.UP[miss].n], 16, fnum, G.RAINBOW[5].darkened(0.15)); l.tooltip_text = x.d; l.mouse_filter = Control.MOUSE_FILTER_STOP; g.add_child(l)
 func _quit_title() -> void:
 	get_tree().paused = false; Sfx.muffle(false); G.player = null; G.playing = false; Sfx.loop("rail", false); Sfx.loop("lance_charge", false); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; get_tree().reload_current_scene()
 
@@ -242,6 +252,7 @@ func _process(d: float) -> void:
 	var rd := d / maxf(Engine.time_scale, 0.01); if G.web: _lock_watch(rd)
 	toast_t += rd; hit_t = move_toward(hit_t, 0, rd * 6); kill_t = move_toward(kill_t, 0, rd * 3.2); _hurt = move_toward(_hurt, 0, rd * 1.1); _ripple += rd * 1.7; _white = move_toward(_white, 0, rd * 1.1); _rank_pop = move_toward(_rank_pop, 0, rd * 3)
 	if card_t > 0: card_t += rd; if card_t > 3.2: card_t = 0
+	_ft = move_toward(_ft, 0, rd) if mode == "play" else _ft
 	if _dead > 0: _dead += rd; if G.player and not G.player.dead: _dead = 0
 	for h in hurts: h.t += rd
 	hurts = hurts.filter(func(h): return h.t < 1.0)
@@ -297,22 +308,25 @@ func _draw_hud() -> void:
 	var nd: int = int(Run.dashes()); var dw := minf(72.0, 240.0 / nd)
 	for i in nd: _para(bx + 12 + i * (dw + 8), by - 20, dw, 11, Color(INK, 0.7)); _para(bx + 12 + i * (dw + 8), by - 20, dw * clampf(p.dashes - i, 0, 1), 11, Color(0.3, 0.95, 1) if p.dashes >= i + 1 else Color(0.6, 0.75, 0.85))
 	_txt(fnum, Vector2(bx + 22 + nd * (dw + 8), by - 9), "DASH", 17, Color.WHITE, 0, -1, 7)
+	var gx := bx + 88 + nd * (dw + 8); var gk := clampf(1.0 - p.grap_cd / p.GRAP_CD, 0, 1); _para(gx, by - 20, 60, 11, Color(INK, 0.7)); _para(gx, by - 20, 60 * gk, 11, Color(1, 0.5, 1) if gk >= 1 else Color(0.7, 0.55, 0.75)); _txt(fnum, Vector2(gx + 68, by - 9), "HOOK", 17, Color.WHITE, 0, -1, 7)
+	if p.shield > 0: _para(bx + 5, by + 5, 320 * clampf(p.shield / p.maxhp, 0, 1), 8, Color(0.4, 0.9, 1))
 	# run progress and shards, top left
-	for i in Run.ROOMS: var here: bool = i + 1 == Run.depth; var big: bool = i + 1 in [4, 8, 10]; var cc: Color = G.RAINBOW[i % 7] if i + 1 <= Run.depth else Color(1, 1, 1, 0.35); var hh := 22.0 if big else 14.0; _para(44 + i * 27, 58 - hh, 21, hh + 4, INK); _para(47 + i * 27, 60 - hh, 15, hh, cc if not here or fmod(t, 0.8) < 0.55 else Color.WHITE)
+	for i in Run.ROOMS: var here: bool = i + 1 == Run.depth; var big: bool = Run.room_boss(i + 1); var cc: Color = G.RAINBOW[i % 7] if i + 1 <= Run.depth else Color(1, 1, 1, 0.35); var hh := 22.0 if big else 14.0; _para(44 + i * 20, 58 - hh, 17, hh + 4, INK); _para(47 + i * 20, 60 - hh, 11, hh, cc if not here or fmod(t, 0.8) < 0.55 else Color.WHITE)
 	_icon(view, Vector2(58, 92), "shard", 0, 0.32, INK); _icon(view, Vector2(58, 92), "shard", 0, 0.24, Color(1, 0.84, 0.2)); _txt(disp, Vector2(80, 101), str(Run.shards), 25, Color.WHITE, 0, -1, 9)
-	for i in Run.order.size(): var u: Dictionary = Run.UP[Run.order[i]]; var q := Vector2(58 + (i % 10) * 34, 132 + (i / 10) * 34); _circ(view, q, 14, INK); _circ(view, q, 12, Run.RCOL[u.r]); _icon(view, q, u.i, u.get("gun", 0), 0.13)
+	for i in Run.order.size(): var oi: String = Run.order[i]; var fu: bool = Run.FUSE.has(oi); var u: Dictionary = Run.FUSE[oi] if fu else Run.UP[oi]; var q := Vector2(58 + (i % 10) * 34, 132 + (i / 10) * 34); _circ(view, q, 14, INK); _circ(view, q, 12, G.rainbow(t * 0.4 + i * 0.1) if fu else (Run.hero.col if u.has("h") else Run.RCOL[u.r])); _icon(view, q, u.i, u.get("gun", u.get("gi", 0)), 0.13)
 	# overdrive, bottom centre
 	var ow := 300.0; var ox := c.x - ow / 2; var oy := S.y - 58; _para(ox, oy, ow, 18, Color(INK, 0.8)); var ok: float = p.charge / 100.0 if p.over_t <= 0 else clampf(p.over_t / p.over_max, 0, 1)
 	for i in 30: if i < ok * 30: _para(ox + 3 + i * (ow - 6) / 30.0, oy + 3, (ow - 6) / 30.0 - 1.5, 12, G.rainbow(i / 30.0 + (t if ok >= 1 or p.over_t > 0 else 0.0)))
 	if p.charge >= 100 and p.over_t <= 0: _txt(disp, Vector2(ox, oy - 9), "Q  " + Run.hero.ult, 19, G.rainbow(t), 1, ow, 8)
 	# weapon, bottom right
-	var wx := S.x - 400; var wy := S.y - 92; _para(wx, wy, 340, 48, Color(INK, 0.85)); var mg: float = gn.mag(gn.cur); var am: float = gn.ammo[gn.cur] / mg if p.over_t <= 0 else 1.0; var seg: int = 24 if gn.cur == 0 else int(mg); var few: bool = am <= 0.25 and p.over_t <= 0; if gn.rel > 0: am = 1.0 - gn.rel / gn.rel_max
+	var wx := S.x - 400; var wy := S.y - 92; _para(wx, wy, 340, 48, Color(INK, 0.85)); var mg: float = gn.mag(gn.cur); var am: float = gn.ammo[gn.cur] / mg if p.over_t <= 0 else 1.0; var seg: int = 24 if mg > 24 else int(mg); var few: bool = am <= 0.25 and p.over_t <= 0; if gn.rel > 0: am = 1.0 - gn.rel / gn.rel_max
 	for i in seg: var sw := 330.0 / seg; _para(wx + 5 + i * sw, wy + 5, sw - 3, 38, (Color(1, 1, 1, 0.55) if gn.rel > 0 else (Color(1, 0.25, 0.35) if few else gd.col)) if i < am * seg - 0.01 else Color(1, 1, 1, 0.1))
 	_txt(disp, Vector2(wx + 4, wy - 14), "--" if p.over_t > 0 else str(int(gn.ammo[gn.cur])), 40, Color(1, 0.4, 0.45) if few else Color.WHITE, 0, -1, 11); _txt(fnum, Vector2(wx + 78, wy - 16), "/ %d" % mg, 22, Color.WHITE, 0, -1, 8); _txt(disp, Vector2(wx - 60, wy - 16), gd.name, 20, Color.WHITE, 2, 400, 9)
 	if gn.rel > 0: _arc(view, c, 44, 0, TAU, 48, Color(INK, 0.6), 9); _arc(view, c, 44, -PI / 2, -PI / 2 + TAU * am, 48, gd.col, 5); _txt(fnum, c + Vector2(-100, 76), "RELOADING", 19, Color.WHITE, 1, 200, 8)
 	elif few: _txt(fnum, c + Vector2(-100, 76), "R  RELOAD", 20, Color(1, 0.55, 0.55).lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 9)), 1, 200, 8) 
-	for i in 4: if gn.owned[i]: var sx := wx + 10 + i * 84; _para(sx, wy + 54, 78, 20, gn.DATA[i].col if i == gn.cur else Color(INK, 0.75)); _txt(fnum, Vector2(sx + 8, wy + 70), str(i + 1), 17, INK if i == gn.cur else Color.WHITE); _para(sx + 26, wy + 61, 44 * gn.ammo[i] / gn.mag(i), 6, INK if i == gn.cur else gn.DATA[i].col)
-	if gn.altcd > 0.05: _para(wx + 5, wy - 8, 330 * clampf(gn.altcd / 4.0, 0, 1), 4, gd.col)
+	var sl := 0
+	for i in 6: if gn.owned[i]: var sx := wx + 10 + sl * 84; sl += 1; _para(sx, wy + 54, 78, 20, gn.DATA[i].col if i == gn.cur else Color(INK, 0.75)); _txt(fnum, Vector2(sx + 8, wy + 70), str(i + 1), 17, INK if i == gn.cur else Color.WHITE); _para(sx + 26, wy + 61, 44 * gn.ammo[i] / gn.mag(i), 6, INK if i == gn.cur else gn.DATA[i].col)
+	if gn.altcd > 0.05: _para(wx + 5, wy - 8, 330 * clampf(gn.altcd / gn.alt_max, 0, 1), 5, gd.col); _txt(fnum, Vector2(wx - 74, wy + 2), "%.0f" % ceilf(gn.altcd), 18, Color(1, 1, 1, 0.9), 2, 64, 7)
 	# style, right
 	if G.style > 4:
 		var r: int = G.rank; var rc: Color = [Color(0.55, 0.56, 0.68), G.RAINBOW[4], G.RAINBOW[3], G.RAINBOW[1], G.rainbow(t * 0.6)][r]; var sz := int(38 * (1 + _rank_pop * 0.35)); _txt(disp, Vector2(S.x - 540, 176), G.RANKS[r], sz, rc, 2, 496, 12)
@@ -328,13 +342,25 @@ func _draw_hud() -> void:
 	_marker(p, S); _cross(p, gn, c, t); _hurts(p, c); _targets(p)
 	if toast_t < toast_d and toast_txt != "":
 		var a := minf(1, toast_t * 6) * minf(1, (toast_d - toast_t) * 4); var w := fnum.get_string_size(toast_txt, 0, -1, 25).x; var ty := S.y * 0.70; _para(c.x - w / 2 - 34, ty - 32, w + 56, 46, Color(INK, 0.86 * a)); _txt(fnum, Vector2(c.x - w / 2, ty), toast_txt, 25, Color(1, 1, 1, a))
-	if card_t > 0 and _dead <= 0: _card(S)
+	if card_t > 0 and _dead <= 0 and _ft <= 0.0: _card(S)
+	if _ft > 0 and _dead <= 0: _fuse_card(S, t)
 	if _dead > 0: var a := minf(1, _dead * 3); view.draw_rect(Rect2(Vector2.ZERO, S), Color(0.93, 0.92, 0.97, a * 0.55)); _txt(disp, Vector2(0, c.y + 10), "BLEACHED", 88, Color(INK, a), 1, S.x); _txt(fnum, Vector2(0, c.y + 56), "The color drains out", 25, Color(INK, a), 1, S.x)
 
 func _card(S: Vector2) -> void:
 	var k := card_t; var i := 1 - pow(1 - minf(1, k / 0.4), 3); var o := clampf((k - 2.6) / 0.5, 0, 1); var y := S.y * 0.27; var x := lerpf(-S.x, 0, i) + o * o * S.x; var w := disp.get_string_size(card_a, 0, -1, 62).x
 	for j in 7: _para(S.x / 2 - w / 2 - 70 + x * (1 + j * 0.12) + j * 5, y + 26 + j * 4, w + 130, 4, G.RAINBOW[j])
 	_para(S.x / 2 - w / 2 - 60 + x, y - 62, w + 110, 86, INK); _txt(disp, Vector2(S.x / 2 - w / 2 + x, y + 4), card_a, 62, Color.WHITE); _txt(fnum, Vector2(x, y + 86), card_b, 27, Color(1, 1, 1, 1 - o), 1, S.x, 9)
+
+## Two pieces slam together into a new icon.
+func fusion(f: String) -> void: _fus = f; _ft = 3.6; Sfx.play("fusion", 4); Sfx.say("v_fusion"); if G.player: Fx.confetti(G.player.center() + G.player.look() * 3, Color.WHITE, 60, 11, 0.2, true); _ripple = 0.0
+func _fuse_card(S: Vector2, t: float) -> void:
+	var x: Dictionary = Run.FUSE[_fus]; var k := 3.6 - _ft; var m := pow(clampf(k / 0.55, 0, 1), 3); var o := clampf(_ft / 0.35, 0, 1); var c := Vector2(S.x / 2, S.y * 0.30); var w: float = maxf(maxf(disp.get_string_size(x.n, 0, -1, 44).x, fnum.get_string_size(x.d, 0, -1, 25).x) + 90, 460)
+	if m < 1.0:
+		for i in 2: var u: Dictionary = Run.UP[x.need[i]]; var q := c + Vector2((i * 2 - 1) * lerpf(330, 0, m), -70); _circ(view, q, 48, INK); _circ(view, q, 42, G.RAINBOW[i * 4]); _icon(view, q, u.i, u.get("gun", u.get("gi", 0)), 0.45)
+		return
+	_para(c.x - w / 2, c.y - 6, w, 104, Color(INK, 0.92 * o)); for j in 7: _para(c.x - w / 2 + j * w / 7, c.y + 98, w / 7, 5, Color(G.RAINBOW[j], o))
+	var pop := 1.0 + 0.6 * exp(-(k - 0.55) * 7); _circ(view, c + Vector2(0, -70), 56 * pop, Color(INK, o)); _circ(view, c + Vector2(0, -70), 49 * pop, Color(G.rainbow(t * 0.5), o)); _icon(view, c + Vector2(0, -70), x.i, 0, 0.55 * pop, Color(1, 1, 1, o))
+	_txt(disp, Vector2(c.x - w / 2, c.y + 45), x.n, 44, Color(1, 1, 1, o), 1, w); _txt(fnum, Vector2(c.x - w / 2, c.y + 82), x.d, 25, Color(1, 1, 1, o), 1, w); _txt(fnum, Vector2(c.x - w / 2, c.y - 134), "%s + %s" % [Run.UP[x.need[0]].n, Run.UP[x.need[1]].n], 21, Color(1, 1, 1, o), 1, w, 8)
 
 func _marker(p, S: Vector2) -> void:
 	var g = G.level.goal; if g == null: return
@@ -349,7 +375,7 @@ func _targets(p) -> void: # grapple prompt on anchors in reach
 	var st = G.level.stall()
 	if st: toast_t = 99.0; var c := view.size * 0.5; var w := maxf(fnum.get_string_size(st.desc, 0, -1, 23).x, 300); _para(c.x - w / 2 - 34, c.y + 56, w + 56, 82, Color(INK, 0.9)); _txt(disp, Vector2(c.x - w / 2, c.y + 90), st.name, 20, st.col.lerp(Color.WHITE, 0.3), 1, w); _txt(fnum, Vector2(c.x - w / 2, c.y + 120), st.desc, 23, Color.WHITE, 1, w); _txt(fnum, Vector2(c.x - 200, c.y + 168), "E   BUY FOR %d" % st.cost, 23, Color.WHITE if Run.shards >= st.cost else Color(1, 0.5, 0.5), 1, 400, 8); return
 	if p.grap: return
-	var a = p.aim_target(55, 0.90, "anchor"); if a == null or p.cam.is_position_behind(a.global_position): return
+	var a = p.hook(); if a == null or not a.is_in_group("anchor") or p.cam.is_position_behind(a.global_position): return
 	var q: Vector2 = p.cam.unproject_position(a.global_position); _arc(view, q, 30, 0, TAU, 32, INK, 8); _arc(view, q, 30, 0, TAU, 32, Color(1, 0.5, 1), 4); _txt(disp, q + Vector2(-20, 9), "E", 24, Color.WHITE, 1, 40, 9)
 
 func _cross(p, gn, c: Vector2, t: float) -> void:
@@ -359,6 +385,8 @@ func _cross(p, gn, c: Vector2, t: float) -> void:
 		1: for i in 4: _arc(view, c, 24 + gn._rec * 12, i * PI / 2 + 0.35, i * PI / 2 + 1.22, 12, INK, 7); _arc(view, c, 24 + gn._rec * 12, i * PI / 2 + 0.4, i * PI / 2 + 1.17, 12, Color.WHITE, 3)
 		2: _arc(view, c, 17, 0, TAU, 32, Color(INK, 0.7), 6); _arc(view, c, 17, 0, TAU, 32, Color(1, 1, 1, 0.6), 2); if gn.charge > 0: _arc(view, c, 17, -PI / 2, -PI / 2 + TAU * gn.charge, 32, col, 5)
 		3: for i in 3: view.draw_line(c + Vector2(-12 + i * 3, 13 + i * 9), c + Vector2(12 - i * 3, 13 + i * 9), INK, 6); view.draw_line(c + Vector2(-11 + i * 3, 13 + i * 9), c + Vector2(11 - i * 3, 13 + i * 9), Color.WHITE, 3)
+		4: _arc(view, c, 20 + gn._rec * 10, 0.5, PI - 0.5, 14, INK, 7); _arc(view, c, 20 + gn._rec * 10, 0.55, PI - 0.55, 14, Color.WHITE, 3); _arc(view, c, 20 + gn._rec * 10, PI + 0.5, TAU - 0.5, 14, INK, 7); _arc(view, c, 20 + gn._rec * 10, PI + 0.55, TAU - 0.55, 14, Color.WHITE, 3)
+		5: for i in 8: var d := Vector2.RIGHT.rotated(i * PI / 4 + t); view.draw_line(c + d * 23, c + d * 32, INK, 6); view.draw_line(c + d * 24, c + d * 31, Color.WHITE, 3)
 	_circ(view, c, 4.2, INK); _circ(view, c, 2.5, col.lerp(Color.WHITE, 0.4))
 	if hit_t > 0: var hc: Color = Color(1, 0.86, 0.15) if hit_crit else Color.WHITE; hc.a = hit_t; for i in 4: var d := Vector2.ONE.normalized().rotated(i * PI / 2); var o := 11 + (1 - hit_t) * 8; view.draw_line(c + d * (o - 1), c + d * (o + 12), Color(INK, hit_t), 6); view.draw_line(c + d * o, c + d * (o + 11), hc, 3)
 	if kill_t > 0: _arc(view, c, 30 + (1 - kill_t) * 26, 0, TAU, 40, Color(G.rainbow(t), kill_t), 5 * kill_t + 1)

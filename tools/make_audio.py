@@ -86,13 +86,16 @@ def sfx():
     s("orb", np.sin(sweep(700, 300, .25, 3)) * env(.25) + .4 * np.sin(sweep(1050, 450, .25, 3)) * env(.25), .5)
     s("combine", verb(drive(np.sin(sweep(30, 1200, 2.4, -4)) * (t(2.4) / 2.4) ** 1.5, 2), .5, .3))
 
-def voice():
+def voice(only=None):
     es = r"C:\Program Files (x86)\eSpeak\command_line\espeak.exe"
     if not os.path.exists(es): print("eSpeak missing, skipping voice"); return
     lines = dict(v_welcome="Welcome to the prism break", v_boom="Boom box acquired", v_lance="Prism lance acquired",
         v_gum="Gum ball acquired", v_clear="Color restored", v_rampart="Warning. Rampart incoming", v_wyrm="Warning. Null worm incoming",
         v_boss="The A chromat has awoken", v_vivid="Vivid", v_blazing="Blazing", v_prismatic="Prismatic", v_over="Overdrive",
-        v_win="The city is free", v_launch="Three. Two. One. Launch", v_low="Shields critical", v_lock="Sector locked")
+        v_win="The city is free", v_launch="Three. Two. One. Launch", v_low="Shields critical", v_lock="Sector locked",
+        v_halo="Halo acquired", v_sun="Sun spray acquired", v_brood="Warning. Brood queen incoming", v_whirl="Warning. Whirly gig incoming",
+        v_double="Warning. That one looks like you", v_eclipse="The eclipse has begun", v_fusion="Fusion")
+    if only: lines = {k: lines[k] for k in only}
     tmp = os.path.join(os.environ.get("TEMP", "."), "pb_v.wav")
     for k, txt in lines.items():
         subprocess.run([es, "-v", "en-us+f3", "-s", "150", "-p", "58", "-w", tmp, txt], check=True)
@@ -254,6 +257,13 @@ def extra():
     save("heart", mix(beat(1.0), at(beat(.7), .17)), .9)
 
 os.makedirs(OUT, exist_ok=True)
-JOBS = {"sfx": sfx, "voice": voice, "extra": extra, "boss": boss_music, "song_a": lambda: song("a"), "song_b": lambda: song("b")}   # pass names to render only those
+def update():   # sounds added with the second pair of guns, the new bosses and fusions
+    save("halo", mix(filt(noise(.3), [1200, 5000], "band") * env(.3, .02, 5) * .5, np.sin(sweep(520, 1400, .3, 2)) * env(.3, k=6) * .7, bell(1568, .3) * .4), .6)
+    n = int(1.0 * SR); y = filt(noise(1.2), [300, 2600], "band")[:n + 4800]; f = np.linspace(0, 1, 4800); y[:4800] = y[:4800] * f + y[n:n + 4800] * (1 - f); y = y[:n]; q = np.arange(n) / SR
+    save("sun", y * (.75 + .25 * np.sin(2 * np.pi * 14 * q)) + .25 * np.sin(2 * np.pi * 90 * q), .5)
+    save("fusion", verb(mix(*[at(bell(z, 1.2, 4), i * .06) for i, z in enumerate([392, 523, 659, 784, 1046, 1318, 1568])], np.sin(sweep(60, 240, .5, -2)) * env(.5) * 1.2), 1.4, .4))
+    voice(["v_halo", "v_sun", "v_brood", "v_whirl", "v_double", "v_eclipse", "v_fusion"])
+
+JOBS = {"update": update, "sfx": sfx, "voice": voice, "extra": extra, "boss": boss_music, "song_a": lambda: song("a"), "song_b": lambda: song("b")}   # pass names to render only those
 for j in sys.argv[1:] or JOBS: JOBS[j]()
 print(len(os.listdir(OUT)), "files")

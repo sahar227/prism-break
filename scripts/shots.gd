@@ -26,11 +26,12 @@ func fire(pos: Vector3, vel: Vector3, col: Color, o: Dictionary) -> Dictionary:
 
 func eshot(pos: Vector3, dir: Vector3, speed: float, col: Color, dmg := 8.0, r := 0.26, o := {}) -> void:
 	var p := {dmg = dmg, r = r, enemy = true, life = 6.0}; p.merge(o, true)
-	fire(pos, dir.normalized() * speed, col, p)
+	fire(pos, dir.normalized() * speed * Run.foe_shot(), col, p)
 
 func _place(s: Dictionary) -> void:
 	var l: float = clampf(s.vel.length() * 0.012 * s.long, 1.0, 9.0) if not s.enemy else 1.0
 	var b := Basis()
+	if s.kind == "disc": s.m.global_transform = Transform3D(b.scaled(Vector3(s.r * 1.9, s.r * 0.3, s.r * 1.9)), s.pos); return
 	if l > 1.2: b = Fx._along(s.vel.normalized())
 	s.m.global_transform = Transform3D(b.scaled_local(Vector3(s.r, s.r * l, s.r)), s.pos)
 
@@ -70,7 +71,7 @@ func damage(col: Object, dmg: float, pos: Vector3, dir: Vector3, info := {}) -> 
 	if G.player and G.player.over_t > 0: dmg *= 1.4
 	if info.get("dot", false): info.rc = false; return own.take_hit(dmg, pos, dir, info)
 	dmg *= Run.hit_mult(own, info); var ok: bool = own.take_hit(dmg, pos, dir, info)
-	if ok: Run.on_hit(own, dmg, pos)
+	if ok: Run.on_hit(own, dmg, pos, info)
 	return ok
 
 func blast(pos: Vector3, r: float, dmg: float, col: Color, info := {}, push := 13.0) -> void:
@@ -79,8 +80,12 @@ func blast(pos: Vector3, r: float, dmg: float, col: Color, info := {}, push := 1
 		var c: Vector3 = e.center(); var d: float = e.near(pos)
 		if d < r:
 			var i := info.duplicate(); i.push = push
-			damage(e, dmg * (1.0 - 0.55 * d / r), c, (c - pos).normalized() + Vector3.UP * 0.4, i)
+			damage(e, dmg * (1.0 - 0.55 * d / r), c, (c - pos).normalized() + Vector3.UP * 0.4, i); if info.get("weapon", -1) == 5 and is_instance_valid(e): e.burn_t = 3.5; e.burn_d = maxf(e.burn_d, 12.0)
 
+func _ric(s: Dictionary, col: Object, p: Vector3) -> void:
+	var own = col.get_meta("own") if is_instance_valid(col) and col.has_meta("own") else col; var b = null; var bd := 16.0
+	for e in get_tree().get_nodes_in_group("enemy"): var d: float = e.near(p); if e != own and d < bd: bd = d; b = e
+	if b: var v: Vector3 = (b.center() - p).normalized(); fire(p + v * 1.6, v * 110, s.col, {dmg = s.dmg * 0.8, r = 0.055, weapon = 0, life = 0.5, long = 1.4, ric = true, home = b, turn = 14.0})
 func _cluster(s: Dictionary, pos: Vector3) -> void:
 	for i in int(s.get("clus", 0)): var a := randf() * TAU; fire(pos + Vector3.UP * 0.2, Vector3(cos(a) * 7, 9, sin(a) * 7), G.rainbow(randf()), {dmg = s.dmg * 0.45, r = 0.14, weapon = s.weapon, life = 1.3, grav = 24.0, bounce = 1, boom = 2.6})
 
@@ -102,6 +107,7 @@ func _physics_process(dt: float) -> void:
 		if s.life <= 0.0:
 			if s.boom > 0 and not s.enemy: blast(s.pos, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, s.pos)
 			_drop(s, i); continue
+		if s.kind == "disc" and _disc(s, i, dt, sp, pl): continue
 		if s.home != null and is_instance_valid(s.home) and not s.home.is_queued_for_deletion():
 			var tp: Vector3 = s.home.center(); var v: float = s.vel.length()
 			s.vel = s.vel.lerp((tp - s.pos).normalized() * v, clampf(dt * s.get("turn", 9.0), 0, 1)).normalized() * v
@@ -126,7 +132,7 @@ func _physics_process(dt: float) -> void:
 				_place(s); continue
 			if s.boom > 0.0 and not s.enemy: blast(h.position, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, h.position + h.normal * 0.4)
 			else:
-				if is_en: damage(hitcol, s.dmg, h.position, s.vel.normalized(), {weapon = s.weapon, tag = s.tag, push = 1.2})
+				if is_en: damage(hitcol, s.dmg, h.position, s.vel.normalized(), {weapon = s.weapon, tag = s.tag, push = 1.2}); if s.weapon == 0 and Run.s.n_ric > 0 and not s.has("ric") and randf() < Run.s.n_ric: _ric(s, hitcol, h.position)
 				elif not s.enemy: Fx.dab(h.position, s.col, randf_range(0.22, 0.42))
 				Fx.burst(h.position, s.col, 5 if not s.enemy else 4, 7, 0.09, 0.3, h.normal)
 			_drop(s, i); continue
@@ -142,6 +148,29 @@ func _physics_process(dt: float) -> void:
 			var dv: Vector3 = pl.global_position - w.pos; var fl := Vector2(dv.x, dv.z).length()
 			if absf(fl - w.r) < 0.8 and dv.y < 0.95 and dv.y > -1.5:
 				w.hit = true; pl.hurt(w.dmg, w.pos); pl.velocity.y = 9.0
+
+## A Halo disc: cuts through, bounces, then flies home. Returns true once it has been handled this step.
+func _disc(s: Dictionary, i: int, dt: float, sp: PhysicsDirectSpaceState3D, pl) -> bool:
+	if s.t > 0.75 and pl: s.back = true
+	if s.get("back", false) and pl:
+		s.vel = s.vel.lerp((pl.center() - s.pos).normalized() * 55.0, 1.0 - exp(-dt * 9.0))
+		if s.pos.distance_to(pl.center()) < 1.8: pl.guns.ammo[4] = minf(pl.guns.mag(4), pl.guns.ammo[4] + 1.0); Sfx.play("pickup", -8, 1.5); _drop(s, i); return true
+	var seen: Dictionary = s.get_or_add("seen", {}); var a: Vector3 = s.pos; var b: Vector3 = a + s.vel * dt
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var c := Geometry3D.get_closest_point_to_segment(e.center(), a, b)
+		if e.near(c) < 0.75 and s.t - seen.get(e, -9.0) > 0.3: seen[e] = s.t; damage(e, s.dmg, c, s.vel.normalized(), {weapon = 4, push = 3.0, tag = ""}); Fx.burst(c, s.col, 8, 9); Sfx.at("hit", c, 0, 1.5)
+	var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, G.L_WORLD))
+	if h and not (s.get("back", false) and s.t > 1.6):
+		if s.bounce <= 0: s.back = true
+		s.bounce -= 1; s.vel = s.vel.bounce(h.normal); b = h.position + h.normal * 0.1; seen.clear(); Fx.dab(h.position, s.col, 0.5); Fx.burst(h.position, s.col, 5, 7); Sfx.at("gum_bounce", b, -4, 1.6)
+	s.pos = b; _place(s); return false if s.life <= 0.0 else true
+
+## A shell that lands exactly on `tg` after `tm` seconds, with a warning ring under it.
+func mortar(p: Vector3, tg: Vector3, col: Color, dmg: float, r := 2.6, tm := 1.15) -> void:
+	var v := (tg - p) / tm; v.y = (tg.y - p.y) / tm + 0.5 * 22 * tm; Fx.marker(tg, col, r * 0.92, tm); fire(p, v, col, {enemy = true, dmg = 0.0, r = 0.32, life = tm + 0.05, grav = 22.0}); var g: int = G.level.gen
+	await get_tree().create_timer(tm, false, true).timeout
+	if not is_inside_tree() or g != G.level.gen: return
+	Fx.explosion(tg + Vector3.UP * 0.3, col, r * 0.8); Sfx.at("explode", tg, -1, 1.3); if G.player and G.player.global_position.distance_to(tg) < r: G.player.hurt(dmg, tg)
 
 func _hole(pos: Vector3, s: Dictionary) -> void:
 	Sfx.at("blackhole", pos, 5)
@@ -162,14 +191,14 @@ func _hole(pos: Vector3, s: Dictionary) -> void:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if e.has_method("pull"):
 				var dv: Vector3 = pos - e.center()
-				if dv.length() < 13.0: e.pull(dv.normalized() * (1.0 + 10.0 / maxf(dv.length(), 1.0)) * 60.0 * dt)
+				if dv.length() < 9.0: e.pull(dv.normalized() * (1.0 + 10.0 / maxf(dv.length(), 1.0)) * 60.0 * dt)
 		if acc > 0.05:
 			acc = 0.0
 			for k in 4:
 				var o := Fx._rv() * randf_range(4, 9); Fx._emit(Fx.sparks, pos + o, -o * 3.2 + o.cross(Vector3.UP) * 1.2, G.rainbow(randf()) * 2.0, 0.13, 0.32, 0, 0)
 			for e in get_tree().get_nodes_in_group("enemy"):
-				if e.near(pos) < 3.4: damage(e, 7, e.center(), Vector3.UP, {weapon = 3, quiet = true})
+				if e.near(pos) < 3.4: damage(e, 3, e.center(), Vector3.UP, {weapon = 3, quiet = true})
 	n.queue_free()
 	for i in 5: Fx.ring(pos, G.RAINBOW[i], 6 + i * 2.5, 0.4 + i * 0.12, Fx._rv())
 	Fx.confetti(pos, Color.WHITE, 60, 18, 0.22, true); Sfx.at("explode_big", pos, 5); G.hitstop(50)
-	blast(pos, 8.0, 150, s.col, {weapon = 3, tag = "SPAGHETTIFIED"}, 22)
+	blast(pos, 6.5, 80, s.col, {weapon = 3, tag = "SPAGHETTIFIED"}, 22)

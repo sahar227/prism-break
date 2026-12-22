@@ -14,6 +14,7 @@ var _flash := 0.0
 var burn_t := 0.0
 var burn_d := 0.0
 var chill_t := 0.0
+var mark_t := 0.0
 var _btick := 0.0
 static var flash_mat: StandardMaterial3D
 
@@ -53,7 +54,7 @@ func feedback(dmg: float, pos: Vector3, crit: bool, info: Dictionary, blocked :=
 	_flash = 0.055
 
 func tick_flash(dt: float) -> void:
-	chill_t -= dt
+	chill_t -= dt; mark_t -= dt
 	if burn_t > 0.0 and alive:
 		burn_t -= dt; _btick -= dt
 		if _btick <= 0.0: _btick = 0.35; Fx.burst(center() + Fx._rv() * rad * 0.6, Color(1, 0.35, 0.3), 5, 4, 0.14, 0.45, Vector3.UP, -6.0); G.shots.damage(self, burn_d, center(), Vector3.UP, {quiet = true, dot = true})
@@ -68,5 +69,5 @@ func to_player() -> Vector3: return G.player.center() - center()
 func can_see(from: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, G.player.center(), G.L_WORLD)).is_empty()
 func lead(from: Vector3, speed: float, k := 0.7) -> Vector3:
-	var t := from.distance_to(G.player.center()) / speed
+	var t := from.distance_to(G.player.center()) / (speed * Run.foe_shot())
 	return (G.player.center() + G.player.velocity * Vector3(1, 0.25, 1) * t * k - from).normalized()

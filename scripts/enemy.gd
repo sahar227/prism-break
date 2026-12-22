@@ -1,11 +1,14 @@
 extends "res://scripts/foe.gd"
-## The Achromat's drones: skitter, trooper, wisp, brute, lancer.
+## The Achromat's drones: skitter, trooper, wisp, brute, lancer, lobber (shells from cover), warden (shields its friends), roller (charges and bounces).
 
 const STAT := {
 	skitter = {hp = 30, speed = 10.0, rad = 0.6, h = 1.0, mid = 0.65, col = Color(1, 0.25, 0.2), s = 1.0},
 	trooper = {hp = 62, speed = 5.5, rad = 0.55, h = 2.0, mid = 1.2, col = Color(1, 0.55, 0.05), s = 1.05},
-	wisp = {hp = 36, speed = 9.0, rad = 0.65, h = 1.3, mid = 0.0, col = Color(0.75, 0.25, 1), s = 1.1},
+	wisp = {hp = 26, speed = 6.0, rad = 0.65, h = 1.3, mid = 0.0, col = Color(0.75, 0.25, 1), s = 1.1},
 	lancer = {hp = 70, speed = 4.0, rad = 0.6, h = 2.1, mid = 1.6, col = Color(1, 0.12, 0.55), s = 1.1},
+	lobber = {hp = 78, speed = 3.4, rad = 0.8, h = 1.6, mid = 0.95, col = Color(0.35, 1, 0.2), s = 1.05},
+	warden = {hp = 90, speed = 4.4, rad = 0.6, h = 2.1, mid = 1.3, col = Color(0.3, 0.85, 1), s = 1.1},
+	roller = {hp = 95, speed = 6.5, rad = 0.8, h = 1.5, mid = 0.8, col = Color(1, 0.85, 0.1), s = 1.15},
 	brute = {hp = 330, speed = 4.6, rad = 1.25, h = 2.8, mid = 1.7, col = Color(0.1, 0.6, 1), s = 1.05}}
 var st: Dictionary
 var t := 0.0
@@ -29,18 +32,23 @@ var _halo: MeshInstance3D
 var _ward: MeshInstance3D
 const MODC := {SWIFT = Color(0.2, 1, 1), VOLATILE = Color(1, 0.35, 0.1), WARDED = Color(0.6, 0.55, 1), HYDRA = Color(0.4, 1, 0.3)}
 
-func spd() -> float: return st.speed * (1.55 if mod == "SWIFT" else 1.0) * (0.5 if chill_t > 0 else 1.0)
+func spd() -> float: return st.speed * (1.55 if mod == "SWIFT" else 1.0) * (0.5 if chill_t > 0 else 1.0) * (1.3 if G.level.twist == "frenzy" else 1.0)
 func _elite() -> void:
 	var c: Color = MODC[mod]; var hh: float = (st.h if kind != "wisp" else 1.0) * sc + 0.35
 	_halo = MeshInstance3D.new(); var t := TorusMesh.new(); t.inner_radius = rad * 0.75; t.outer_radius = rad * 0.75 + 0.09; t.material = G.level.glow(c, 1.8); _halo.mesh = t; add_child(_halo); _halo.position.y = hh
 	for i in 3: var p := MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(0.22, 0.42, 0.1); pm.material = t.material; p.mesh = pm; _halo.add_child(p); p.position = Vector3(sin(i * TAU / 3), 0.12, cos(i * TAU / 3)) * Vector3(rad * 0.78, 1, rad * 0.78); p.rotation.y = i * TAU / 3
 	var l := Label3D.new(); l.text = mod; l.font = G.hud.fnum; l.font_size = 48; l.pixel_size = 0.006; l.outline_size = 14; l.modulate = c.lerp(Color.WHITE, 0.35); l.outline_modulate = Color(0.08, 0.05, 0.16); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; add_child(l); l.position.y = hh + 0.55
-	if mod == "WARDED":
-		ward = maxhp * 0.45; _ward = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = rad * 1.5 + 0.25; s.height = s.radius * 2 * (1.0 if kind == "wisp" else 1.25); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_color = Color(c, 0.28); m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = 0.25; m.rim_enabled = true; m.rim = 1.0; if G.web: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		s.material = m; _ward.mesh = s; _ward.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_ward); _ward.position.y = st.mid * sc
+	if mod == "WARDED": add_ward(maxhp * 0.45)
+func add_ward(v: float) -> void:
+	if ward > 0.0: ward = maxf(ward, v); return
+	ward = v; var c: Color = MODC.WARDED; _ward = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = rad * 1.5 + 0.25; s.height = s.radius * 2 * (1.0 if kind == "wisp" else 1.25); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_color = Color(c, 0.28); m.emission_enabled = true; m.emission = c; m.emission_energy_multiplier = 0.25; m.rim_enabled = true; m.rim = 1.0; if G.web: m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s.material = m; _ward.mesh = s; _ward.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_ward); _ward.position.y = st.mid * sc
 
 func init(k: String) -> void:
 	kind = k; st = STAT[k]; hp = st.hp * Run.foe_hp(); maxhp = hp; sc = st.s; rad = st.rad; mid = st.mid; col = st.col
+	match G.level.twist:
+		"giants": hp *= 1.9; maxhp = hp; sc *= 1.4; rad *= 1.3; mid *= 1.35
+		"swarm": hp *= 0.55; maxhp = hp; sc *= 0.8
 
 func _ready() -> void:
 	if mod != "": hp *= 2.6; maxhp = hp; sc *= 1.28; rad *= 1.2; mid *= 1.28
@@ -50,9 +58,9 @@ func _ready() -> void:
 	else: var c := CapsuleShape3D.new(); c.radius = minf(st.rad, st.h * 0.5); c.height = st.h; cs.shape = c; cs.position.y = st.h * 0.5
 	add_child(cs); floor_max_angle = deg_to_rad(52); setup_model(kind, sc)
 	# generous bullet hitbox, so fast aiming feels good
-	var hb := StaticBody3D.new(); hb.collision_layer = G.L_ENEMY; hb.collision_mask = 0; hb.set_meta("own", self); var hs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = st.rad * 1.3 + 0.1; hs.shape = sh; hs.position.y = st.mid; hb.add_child(hs); add_child(hb)
+	var hb := StaticBody3D.new(); hb.collision_layer = G.L_ENEMY; hb.collision_mask = 0; hb.set_meta("own", self); var hs := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = st.rad * (1.7 if kind == "wisp" else 1.3) * (1.3 if G.level.twist == "giants" else 1.0) + 0.1; hs.shape = sh; hs.position.y = st.mid; hb.add_child(hs); add_child(hb)
 	add_collision_exception_with(hb)
-	t = randf() * 10; strafe = 1.0 if randf() < 0.5 else -1.0; atk = randf_range(0.8, 2.2); home_y = randf_range(3.5, 7.0)
+	t = randf() * 10; strafe = 1.0 if randf() < 0.5 else -1.0; atk = randf_range(0.8, 2.2); home_y = randf_range(2.0, 3.4)
 	model.scale = Vector3.ONE * 0.01
 	if mod != "": _elite()
 	Sfx.at("spawn", global_position, -3); Fx.pillar(global_position - Vector3.UP * (0.0 if kind != "wisp" else 3.0), col, 1.1 * rad * 1.6, 22, 0.8); Fx.ring(global_position + Vector3.UP * 0.1, col, 2.6, 0.5)
@@ -66,8 +74,9 @@ func pull(v: Vector3) -> void:
 
 func take_hit(d: float, pos: Vector3, dir: Vector3, info: Dictionary) -> bool:
 	if not alive or state == "spawn" and stt < 0.25: return false
-	var crit: bool = kind in ["trooper", "brute", "lancer"] and pos.y > global_position.y + st.h * 0.8 and not info.get("quiet", false)
+	var crit: bool = kind in ["trooper", "brute", "lancer", "warden"] and pos.y > global_position.y + st.h * 0.8 and not info.get("quiet", false)
 	if crit: d *= 1.6
+	if state == "rest" and kind == "roller": d *= 1.6; crit = true
 	if ward > 0.0:
 		ward -= d; feedback(d, pos, false, info, true)
 		if ward <= 0.0: _ward.queue_free(); Sfx.at("crack", center(), 3, 1.4); Fx.ring(center(), MODC.WARDED, 5, 0.4); Fx.confetti(center(), MODC.WARDED, 24, 10)
@@ -88,16 +97,17 @@ func _die(dir: Vector3, info: Dictionary) -> void:
 	Fx.ring(c, pc, 2.5 + rad * 2, 0.35, dir + Vector3(0.01, 0.4, 0)); Fx.paint_kill(c, pc, 2.4 + rad * 1.3); Fx.shake(0.16 if not big else 0.55, c)
 	G.hitstop(18 if not big else 80); G.on_kill(kind, info); Run.on_kill(self, info)
 	if mod == "VOLATILE": for i in 12: G.shots.eshot(c, Vector3(sin(i * TAU / 12), 0.05, cos(i * TAU / 12)), 11, MODC.VOLATILE, 9, 0.3)
+	if G.level.twist == "volatile" and not info.get("vol", false): G.shots.blast.call_deferred(c, 4.2, 45, MODC.VOLATILE, {pop = true, vol = true, tag = ""}); if c.distance_to(G.player.center()) < 3.2: G.player.hurt(9, c)
 	if mod == "HYDRA": for i in 3: G.level.spawn.call_deferred("skitter", global_position + Vector3(sin(i * 2.1), 0.4, cos(i * 2.1)) * 1.4)
 	var near: bool = c.distance_to(G.player.center()) < 9.0
-	G.level.drop(c, (1 if near or randf() < 0.45 else 0) + (4 if big else 0) + (2 if info.get("kick", false) else 0))
+	G.level.drop(c, (1 if randf() < Run.drops(near) else 0) + (4 if big else 0) + (2 if info.get("kick", false) else 0))
 	G.player.gain(3.5 if not big else 14)
 	queue_free()
 
 func _physics_process(dt: float) -> void:
 	tick_flash(dt)
 	if not alive: return
-	t += dt; stt += dt; atk -= dt * (1.5 if mod == "SWIFT" else 1.0) * (0.6 if chill_t > 0 else 1.0); knock -= dt
+	t += dt; stt += dt; atk -= dt * Run.foe_pace() * (1.5 if mod == "SWIFT" else 1.0) * (1.3 if G.level.twist == "frenzy" else 1.0) * (0.6 if chill_t > 0 else 1.0); knock -= dt
 	if global_position.y < G.level.kill_y: hp = 0; _die(Vector3.UP, {tag = "RINGOUT"}); return
 	if state == "spawn":
 		model.scale = Vector3.ONE * sc * minf(1.0, stt / 0.4) * (1.0 + 0.3 * sin(minf(stt / 0.4, 1) * PI)); if stt > 0.5: _go("move")
@@ -117,7 +127,11 @@ func _physics_process(dt: float) -> void:
 func _go(s: String) -> void: state = s; stt = 0.0
 func _face(dir: Vector3, dt: float, sp := 9.0) -> void:
 	if Vector2(dir.x, dir.z).length() > 0.05: rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1 - exp(-dt * sp))
+## Steers along the ground. Anything that pushes against a ledge without getting anywhere hops over it.
+var _jam := 0.0
 func _hv(v: Vector3, dt: float, acc := 9.0) -> void:
+	var rv := get_real_velocity(); _jam = _jam + dt if is_on_floor() and v.length() > 1.5 and Vector2(rv.x, rv.z).length() < 0.6 else maxf(0.0, _jam - dt * 0.5)
+	if _jam > 0.7: _jam = 0.0; velocity.y = 9.0; velocity += Vector3(v.x, 0, v.z).normalized().rotated(Vector3.UP, randf_range(-0.8, 0.8)) * 4.0
 	var k := 1 - exp(-dt * acc); velocity.x = lerpf(velocity.x, v.x, k); velocity.z = lerpf(velocity.z, v.z, k)
 
 func _seek(goal: Vector3, dt: float) -> Vector3:
@@ -129,7 +143,7 @@ func _seek(goal: Vector3, dt: float) -> Vector3:
 	if path.size() < 2: d = goal - global_position
 	d.y = 0; return d.normalized() if d.length() > 0.3 else Vector3.ZERO
 
-func _token() -> bool: return G.level.attackers() < 4
+func _token() -> bool: return G.level.attackers() < Run.tokens()
 func _hold_range(dt: float, near: float, far: float) -> void:
 	var d := to_player(); var l := Vector2(d.x, d.z).length(); d.y = 0; d = d.normalized(); var see := can_see(center())
 	var v := Vector3.ZERO
@@ -173,21 +187,69 @@ func _trooper(dt: float) -> void:
 
 func _muz() -> Vector3: return global_transform * (Vector3(0.54, 1.12, -0.75) * sc)
 
+## Drifts low, stops dead to shoot, then sags for a moment: every volley is a chance to swat it.
 func _wisp(dt: float) -> void:
-	var d := to_player(); var l := Vector2(d.x, d.z).length(); var fl := Vector3(d.x, 0, d.z).normalized()
-	var v := fl * clampf((l - 13) * 0.5, -1, 1) + fl.cross(Vector3.UP) * strafe * 0.8; if fmod(t, 4.3) < dt: strafe = -strafe
-	v.y = clampf(G.player.global_position.y + home_y + sin(t * 1.7) * 1.1 - global_position.y, -1, 1)
-	velocity = velocity.lerp(v * spd(), 1 - exp(-dt * 3)); _face(d, dt, 8)
+	var d := to_player(); var l := Vector2(d.x, d.z).length(); var fl := Vector3(d.x, 0, d.z).normalized(); var still := state != "move"
+	var v := Vector3.ZERO if still else fl * clampf((l - 11) * 0.5, -1, 1) + fl.cross(Vector3.UP) * strafe * 0.55; if fmod(t, 4.3) < dt: strafe = -strafe
+	v.y = clampf(G.player.global_position.y + (1.3 if state == "tired" else home_y + sin(t * 1.7) * 0.5) - global_position.y, -1, 1)
+	velocity = velocity.lerp(v * spd(), 1 - exp(-dt * (6 if still else 3))); _face(d, dt, 8)
 	match state:
 		"move":
 			if atk <= 0:
 				if can_see(center()) and _token(): _go("aim"); Fx.flash(center() + d.normalized() * 0.6, col, 0.5, 0.4, false)
 				else: atk = 0.4
 		"aim":
-			if stt > 0.45:
-				_go("move"); atk = randf_range(1.7, 3.0); var m := center() + d.normalized() * 0.7; Sfx.at("orb", m, 2)
-				for i in [-1, 0, 1]: G.shots.eshot(m, lead(m, 17, 0.5).rotated(Vector3.UP, i * 0.16), 17, col, 8, 0.32)
-	if state != "move" and state != "aim": _go("move")
+			if stt > 0.65:
+				_go("tired"); var m := center() + d.normalized() * 0.7; Sfx.at("orb", m, 2)
+				for i in [-1, 1]: G.shots.eshot(m, lead(m, 14, 0.4).rotated(Vector3.UP, i * 0.1), 14, col, 7, 0.32)
+		"tired": if stt > 1.2: _go("move"); atk = randf_range(2.0, 3.4)
+
+func _lobber(dt: float) -> void:
+	var l := Vector2(to_player().x, to_player().z).length()
+	match state:
+		"move":
+			_hold_range(dt, 13, 32)
+			if atk <= 0 and l < 40 and _token(): _go("aim"); burst_n = 2; Fx.flash(_muz2(), col, 0.6, 0.4, false)
+		"aim":
+			_hv(Vector3.ZERO, dt); _face(to_player(), dt, 10)
+			if stt > 0.6:
+				stt = 0.2; burst_n -= 1; var pv: Vector3 = G.player.velocity; var q: Vector3 = G.level.ground(G.player.global_position + Vector3(pv.x, 0, pv.z) * 0.75 * burst_n); G.shots.mortar(_muz2(), q, col, 14, 2.7, 1.3); Sfx.at("gum", center(), 4, 0.7); Fx.flash(_muz2(), col, 0.6, 0.12, false); model.scale.y = sc * 0.8
+				if burst_n <= 0: _go("move"); atk = randf_range(2.6, 3.8)
+	model.scale.y = lerpf(model.scale.y, sc, 1 - exp(-dt * 8))
+func _muz2() -> Vector3: return global_transform * (Vector3(0, 1.95, -0.35) * sc)
+
+func _warden(dt: float) -> void:
+	match state:
+		"move":
+			_hold_range(dt, 15, 28)
+			if atk <= 0: _go("cast"); Sfx.at("ebeam_charge", center(), -2, 1.5)
+		"cast":
+			_hv(Vector3.ZERO, dt); _face(to_player(), dt); if randf() < dt * 40: Fx.burst(center() + Vector3.UP, col, 1, 5, 0.1, 0.4, Vector3.UP)
+			if stt > 0.9:
+				_go("move"); atk = 5.0; var n := 0
+				for e in get_tree().get_nodes_in_group("enemy"):
+					if n < 4 and e != self and e.has_method("add_ward") and e.kind != "warden" and e.ward <= 0.0 and e.near(center()) < 15: n += 1; e.add_ward(20 + e.maxhp * 0.3); Fx.beam(center() + Vector3.UP, e.center(), col, 0.08, 0.4)
+				if n > 0: Sfx.at("shield", center(), 5, 0.8); Fx.ring(global_position + Vector3.UP * 0.2, col, 14, 0.6)
+				elif can_see(center()): var m := center() + Vector3.UP * 0.8; Sfx.at("orb", m, 2); for i in [-1, 0, 1]: G.shots.eshot(m, lead(m, 18, 0.4).rotated(Vector3.UP, i * 0.14), 18, col, 8, 0.34); atk = 2.4
+
+func _roller(dt: float) -> void:
+	var d := to_player(); var l := Vector2(d.x, d.z).length()
+	match state:
+		"move":
+			_hv(_seek(G.player.global_position, dt) * spd(), dt, 5); _face(velocity, dt, 10)
+			if atk <= 0 and l < 24 and absf(d.y) < 3 and is_on_floor() and can_see(center()) and _token(): _go("wind"); Sfx.at("roar", center(), -10, 2.2)
+		"wind":
+			_hv(-d.normalized() * 1.5, dt); _face(d, dt, 14); if fmod(stt, 0.14) < dt: Fx.ring(global_position - global_basis.z * (2 + stt * 22) + Vector3.UP * 0.15, col, 1.4, 0.3)
+			if stt > 0.75: _go("roll"); aimp = Vector3(d.x, 0, d.z).normalized(); burst_n = 3; _leapt = false; Sfx.at("dash", center(), 4, 0.6)
+		"roll":
+			var o := global_position + aimp * 1.8 + Vector3.UP * 0.6
+			if is_on_wall() and get_wall_normal().dot(aimp) < -0.2: aimp = aimp.bounce(get_wall_normal()); _bump()
+			elif get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + Vector3.DOWN * 5, G.L_WORLD)).is_empty(): aimp = -aimp; _bump()
+			aimp.y = 0; aimp = aimp.normalized(); velocity.x = aimp.x * 20; velocity.z = aimp.z * 20; _face(aimp, dt, 20); if randf() < dt * 40: Fx.burst(global_position + Vector3.UP * 0.2, col, 1, 6, 0.12, 0.3, -aimp)
+			if not _leapt and near(G.player.center()) < 0.9: _leapt = true; if G.player.hurt(16, center()): G.player.velocity += aimp * 12 + Vector3.UP * 7
+			if burst_n <= 0 or stt > 2.2: _go("rest")
+		"rest": _hv(Vector3.ZERO, dt, 4); model.rotation.z = sin(t * 9) * 0.25; if stt > 1.6: model.rotation.z = 0; _go("move"); atk = randf_range(1.6, 2.8)
+func _bump() -> void: burst_n -= 1; aimp.y = 0; _leapt = false; Sfx.at("stomp", center(), 2, 1.4); Fx.ring(center(), col, 3, 0.3, aimp); Fx.shake(0.15, center())
 
 func _lancer(dt: float) -> void:
 	var h := joint("head"); var m: Vector3 = center() + to_player().normalized() * 1.4
@@ -254,6 +316,13 @@ func _animate(dt: float) -> void:
 			var sp := joint("spin"); if sp: sp.rotate_y(dt * (4 if state == "move" else 18))
 			var f := sin(t * 14) * 0.35; var wl := joint("wing_l"); var wr := joint("wing_r"); if wl and wr: wl.rotation.z = -f; wr.rotation.z = f
 			model.rotation.z = lerpf(model.rotation.z, -strafe * 0.25, dt * 3)
+		"lobber":
+			for i in 4: var j := joint(["leg_a", "leg_b", "leg_c", "leg_d"][i]); if j: j.rotation.y = sin(ph * 1.5 + PI * (i % 2)) * 0.4 * minf(1, s / 2)
+		"warden":
+			var sp := joint("spin"); if sp: sp.rotate_z(dt * (1.2 if state != "cast" else 9.0))
+			var a := sin(ph) * minf(1, s / 3) * 0.6; var ll := joint("leg_l"); var lr := joint("leg_r"); if ll and lr: ll.rotation.x = a; lr.rotation.x = -a
+			var ar := joint("arm_r"); if ar: ar.rotation.x = lerpf(ar.rotation.x, 0.7 if state == "cast" else 0.0, dt * 8)
+		"roller": var sp := joint("spin"); if sp: sp.rotate_x(-dt * (s * 1.3 if state != "wind" else 26.0))
 		"lancer":
 			for i in 3:
 				var j := joint(["leg_a", "leg_b", "leg_c"][i])

@@ -36,6 +36,11 @@ var inv := 0.0
 var kick_cd := 0.0
 var grap = null           # {node|pos}
 var grap_t := 0.0
+var grap_cd := 0.0
+var gravk := 1.0          # Low Gravity rooms
+var shield := 0.0         # Fresh Canvas
+var _mir := 0.0
+var _beat := 0.0
 var launch_t := 0.0
 var rail: Curve3D = null
 var rail_o := 0.0
@@ -90,7 +95,7 @@ var _slide := Vector3.ZERO
 func _physics_process(dt: float) -> void:
 	_was = global_position
 	if dead: return
-	inv = maxf(0, inv - dt); kick_cd -= dt; wall_cd -= dt; coyote -= dt; jbuf -= dt; launch_t -= dt
+	inv = maxf(0, inv - dt); kick_cd -= dt; wall_cd -= dt; coyote -= dt; jbuf -= dt; launch_t -= dt; grap_cd -= dt * (1.0 + 0.35 * Run.s.bungee); _mir -= dt; _upkeep(dt)
 	dashes = minf(Run.dashes(), dashes + dt / 1.15)
 	if Run.s.plate > 0 and not plate:
 		plate_t -= dt; if plate_t <= 0: plate = true; Sfx.play("shield", -4, 1.4); Fx.ring(center(), Run.hero.col, 2.0, 0.4)
@@ -117,8 +122,10 @@ func _physics_process(dt: float) -> void:
 	_was_floor = on
 
 	# dash
-	if _in("dash") and dashes >= 1.0:
-		dashes -= 1.0; _hitby.clear(); dash_t = 0.17; dash_dir = wish if wish.length() > 0.1 else -Basis(Vector3.UP, yaw).z
+	var free: bool = Run.s.n_od > 0 and over_t > 0.0
+	if _in("dash") and (dashes >= 1.0 or free):
+		if not free: dashes -= 1.0
+		_on_dash(); _hitby.clear(); dash_t = 0.17; dash_dir = wish if wish.length() > 0.1 else -Basis(Vector3.UP, yaw).z
 		inv = maxf(inv, 0.26); slamming = false; grap = null; sliding = false
 		Sfx.play("dash", -1); fovk = 1.0; Fx.burst(global_position + Vector3.UP, Color(0.4, 0.95, 1), 12, 6, 0.1, 0.3, -dash_dir, 0)
 	# slide / slam
@@ -126,7 +133,7 @@ func _physics_process(dt: float) -> void:
 	if _in("slide"):
 		if not on and _clearance() > 2.6: slamming = true; slam_from = global_position.y; velocity = Vector3(0, -48, 0); grap = null; Sfx.play("dash", -3, 0.7)
 	if want_slide and on and not sliding and not slamming and Vector2(velocity.x, velocity.z).length() > 5.0:
-		sliding = true; slide_t = 0.0; var hv := Vector3(velocity.x, 0, velocity.z); slide_v = hv.normalized() * maxf(hv.length() + 5.0, 17.5); Sfx.play("slide", -3)
+		sliding = true; _hitby.clear(); slide_t = 0.0; var hv := Vector3(velocity.x, 0, velocity.z); slide_v = hv.normalized() * maxf(hv.length() + 5.0, 17.5); Sfx.play("slide", -3)
 	if sliding and (not want_slide or slide_v.length() < 6.0 or (not on and coyote < -0.25)) and not _blocked_above(): sliding = false
 	_set_height(1.0 if sliding else 1.8, dt)
 
@@ -136,7 +143,7 @@ func _physics_process(dt: float) -> void:
 		else: _grapple()
 
 	if dash_t > 0.0:
-		dash_t -= dt; velocity = dash_dir * 36.0; if Run.s.streak > 0: _streak()
+		dash_t -= dt; velocity = dash_dir * 36.0; if Run.s.streak > 0: _streak(Run.s.streak, dash_dir)
 		if dash_t <= 0.0: velocity = dash_dir * sp * 1.25
 		if jbuf > 0.0 and coyote > 0.0: _jump(JUMP); velocity += dash_dir * 6.0; dash_t = 0
 	elif grap: _pull(dt)
@@ -148,7 +155,7 @@ func _physics_process(dt: float) -> void:
 			slide_v = slide_v.rotated(Vector3.UP, clampf(slide_v.signed_angle_to(wish, Vector3.UP), -1, 1) * dt * 1.8) if wish.length() > 0.1 and slide_v.length() > 0.1 else slide_v
 			if get_floor_normal().dot(slide_v.normalized()) > 0.08: slide_v += slide_v.normalized() * dt * 22
 			if slide_v.length() < 7.0 and _blocked_above(): slide_v = (wish if wish.length() > 0.1 else slide_v.normalized()) * 7.0   # crawl out, never stall under a gate
-			hv = slide_v
+			hv = slide_v; if Run.s.skid > 0: _streak(Run.s.skid, slide_v.normalized() + Vector3.UP * 0.8)
 			if randf() < dt * 60: Fx.burst(global_position + Vector3.UP * 0.1, G.rainbow(slide_t * 2), 1, 4, 0.1, 0.3, Vector3.UP)
 		elif on and launch_t <= 0.0: hv = hv.lerp(wish * sp, 1.0 - exp(-dt * 13.0))
 		elif launch_t <= 0.0:
@@ -156,7 +163,8 @@ func _physics_process(dt: float) -> void:
 			var cap := maxf(sp, cur - dt * 5.0); hv = hv.limit_length(cap)
 		velocity.x = hv.x; velocity.z = hv.z
 		if launch_t <= 0.0: _wall(dt, wish, on)
-		if not on and not wallrunning: velocity.y -= GRAV * dt * (0.82 if velocity.y > 0 and _in("jump", false) else 1.0)
+		if not on and not wallrunning: velocity.y -= GRAV * dt * (0.82 if velocity.y > 0 and _in("jump", false) else 1.0) * (gravk if launch_t <= 0.0 else 1.0)
+		if Run.s.v_glide > 0 and not on and velocity.y < -3.2 and _in("jump", false): velocity.y = lerpf(velocity.y, -3.2, 1.0 - exp(-dt * 12.0))
 		if jbuf > 0.0 and launch_t <= 0.0:
 			if wallrunning: _walljump()
 			elif coyote > 0.0:
@@ -203,6 +211,8 @@ func _land() -> void:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var d: float = e.center().distance_to(global_position) - e.radius()
 			if d < r: G.shots.damage(e, (40 + hgt * 5) * Run.s.slam, e.center(), (e.center() - global_position).normalized() + Vector3.UP * 1.3, {push = 13.0, tag = "METEOR"})
+		if Run.has("comet"): Run.bolts(global_position + Vector3.UP, 6)
+		for i in int(Run.s.b_after): _after(global_position, 0.32 * (i + 1), r * (1.25 + 0.25 * i))
 	elif _fallv < -9: Sfx.play("land", -5); _dip = clampf(-_fallv * 0.012, 0, 0.3)
 
 func _wall(dt: float, wish: Vector3, on: bool) -> void:
@@ -251,25 +261,30 @@ func aim_target(rng: float, cone: float, group := "enemy"):
 			if not h: bs = s; best = e
 	return best
 
+const GRAP_CD := 3.0
+## What the hook would catch: a glowing anchor first, then an enemy. Windwalk anchors are marked "far".
+func hook():
+	if grap_cd > 0.0: return null
+	var a = aim_target(55, 0.90, "anchor"); if a and not a.has_meta("far") and a.global_position.distance_to(eye()) > 30: a = null
+	return a if a else aim_target(20, 0.965)
 func _grapple() -> void:
 	if G.level.use(): return
-	var a = aim_target(55, 0.90, "anchor")
-	if a == null: a = aim_target(32, 0.96)
+	var a = hook()
 	if a == null: Sfx.play("empty", -6); return
-	grap = a; grap_t = 0.0; slamming = false; sliding = false; jumps = airj(); Sfx.play("grapple"); fovk = 0.8
+	grap = a; grap_t = 0.0; grap_cd = GRAP_CD if not a.has_meta("far") else 0.3; slamming = false; sliding = false; jumps = airj(); Sfx.play("grapple"); fovk = 0.6
 	var p: Vector3 = a.center() if a.has_method("center") else a.global_position
 	Fx.burst(p, Color(1, 0.4, 1), 14, 8); Fx.beam(eye() + Vector3.DOWN * 0.3, p, Color(1, 0.5, 1), 0.1, 0.2)
+	if Run.s.bungee > 0 and a.is_in_group("enemy"): G.shots.damage(a, 60 * Run.s.bungee, p, look(), {tag = "HOOKED"})
 
+## Pulls flat and hard, but never slings you skyward: the climb is capped, and so is the exit.
 func _pull(dt: float) -> void:
 	if not is_instance_valid(grap) or grap.is_queued_for_deletion(): grap = null; return
-	grap_t += dt; var en: bool = grap.is_in_group("enemy"); var p: Vector3 = grap.center() if grap.has_method("center") else grap.global_position
-	var d := p - center(); var l := d.length(); var stop: float = 2.2 + (grap.radius() if en else 0.6)
-	velocity = velocity.lerp(d / l * 38.0, 1.0 - exp(-dt * 11.0))
-	if jbuf > 0.0: jbuf = 0; grap = null; velocity *= 0.75; velocity.y = maxf(velocity.y, 10.0); return
-	if l < stop or grap_t > 1.8:
-		grap = null; Fx.ring(p, Color(1, 0.5, 1), 2.5, 0.3)
-		if en: velocity = velocity * 0.25 + Vector3.UP * 7.0
-		else: velocity = velocity * 0.72 + Vector3.UP * 8.0
+	grap_t += dt; var en: bool = grap.is_in_group("enemy"); var far: bool = grap.has_meta("far"); var p: Vector3 = grap.center() if grap.has_method("center") else grap.global_position
+	var d := p - center(); var l := d.length(); var stop: float = 2.2 + (grap.radius() if en else 0.6); var v := d / l * (38.0 if far else 29.0); if not far: v.y = minf(v.y, 12.0)
+	velocity = velocity.lerp(v, 1.0 - exp(-dt * 9.0)); var out := jbuf > 0.0
+	if out or l < stop or grap_t > (1.8 if far else 1.1):
+		jbuf = 0; grap = null; Fx.ring(p, Color(1, 0.5, 1), 2.5, 0.3); var up := 8.0 if far or out else 5.0
+		velocity *= 0.3 if en and not out else 0.72; velocity.y = up if far or out else clampf(velocity.y, 2.0, up)
 
 func ride(c: Curve3D, xf: Transform3D, speed := 30.0) -> void:
 	rail = c; rail_xf = xf; rail_o = 0.0; rail_v = speed; sliding = false; grap = null; slamming = false; Sfx.play("ring"); fovk = 1.0
@@ -285,18 +300,42 @@ func _ride(dt: float) -> void:
 
 func _kick() -> void:
 	kick_cd = 0.55; guns.kick_anim(); Sfx.play("dash", -4, 1.5); var o := eye(); var l := look(); var hit := false
-	var n: int = G.shots.reflect(o, l)
+	var n: int = G.shots.reflect(o, l) if Run.s.noparry <= 0 else 0
 	if n > 0: Sfx.play("shield", 2); Sfx.play("crit", 0); G.hitstop(70); G.add_style("PARRY", 25); Fx.ring(o + l * 1.8, Color(1, 0.9, 0.3), 2.2, 0.3, l); inv = maxf(inv, 0.35); charge = minf(100, charge + 6); if Run.s.parry > 0: G.shots.blast(center() + l * 2.0, 6.5, 70 * Run.s.parry, Color(1, 0.85, 0.3), {tag = ""})
 	for e in get_tree().get_nodes_in_group("enemy"):
 		var d: Vector3 = e.center() - o
 		if d.length() - e.radius() < 3.0 and d.normalized().dot(l) > 0.4:
 			hit = true; G.shots.damage(e, 50 * Run.s.kick, e.center() - d.normalized() * e.radius(), l + Vector3.UP * 0.35, {push = 17.0, tag = "PUNTED", kick = true})
+	if hit and Run.has("knock"): G.shots.blast(o + l * 2.2, 5.0, 80, Color(1, 0.7, 0.3), {tag = "KNOCKOUT"})
 	if hit: Sfx.play("stomp", -2, 1.4); G.hitstop(55); Fx.shake(0.35); velocity -= l * 3
 
 func airj() -> int: return 1 + int(Run.s.jump)
-func _streak() -> void:
+func _streak(dmg: float, dir: Vector3) -> void:
 	for e in get_tree().get_nodes_in_group("enemy"):
-		if not _hitby.has(e) and e.near(center()) < 1.7: _hitby[e] = true; G.shots.damage(e, Run.s.streak, e.center(), dash_dir + Vector3.UP * 0.3, {push = 7.0, tag = ""}); Fx.ring(e.center(), Color(0.4, 0.95, 1), 2.5, 0.25, dash_dir)
+		if _hitby.has(e) or e.near(center()) >= 1.7: continue
+		_hitby[e] = true; var nd: bool = Run.has("needle") and dash_t > 0.0; if nd: dashes = minf(Run.dashes(), dashes + 0.34)
+		G.shots.damage(e, dmg * (2.0 if nd else 1.0), e.center(), dir + Vector3.UP * 0.3, {push = 7.0, tag = ""}); Fx.ring(e.center(), Color(0.4, 0.95, 1), 2.5, 0.25, dash_dir)
+func _on_dash() -> void:
+	if Run.has("light"): Run.boost_t = 1.5
+	if Run.s.n_slip > 0: guns.load_part(Run.s.n_slip)
+	if Run.s.n_trail > 0: _decoy(global_position + Vector3.UP, 45.0 * Run.s.n_trail)
+func _decoy(p: Vector3, d: float) -> void:
+	for i in 3: Fx.ring(p + Vector3.UP * (i * 0.5 - 0.6), Run.hero.col, 1.1, 0.5)
+	Fx.pillar(p + Vector3.DOWN, Run.hero.col, 0.45, 2.0, 0.55); await get_tree().create_timer(0.55, false, true).timeout
+	if is_inside_tree() and not dead: G.shots.blast(p, 3.8, d, Run.hero.col, {tag = ""})
+func _after(p: Vector3, t: float, r: float) -> void:
+	await get_tree().create_timer(t, false, true).timeout
+	if not is_inside_tree() or dead: return
+	Fx.ring(p + Vector3.UP * 0.2, Run.hero.col, r * 1.3, 0.4); Fx.shake(0.3); Sfx.at("stomp", p, 2, 1.2)
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var d: float = e.center().distance_to(p) - e.radius(); if d < r: G.shots.damage(e, 55 * Run.s.slam, e.center(), (e.center() - p).normalized() + Vector3.UP, {push = 9.0, tag = "AFTERSHOCK"})
+## Steady upgrade effects: Walking Festival's beat and Leftovers.
+func _upkeep(dt: float) -> void:
+	_beat += dt; var es := get_tree().get_nodes_in_group("enemy"); if es.is_empty(): return
+	if Run.has("fest") and fmod(_beat, 0.8) < dt:
+		Fx.ring(global_position + Vector3.UP * 0.2, G.RAINBOW[int(_beat / 0.8) % 7], 9, 0.4)
+		for e in es: if e.near(center()) < 8.0: G.shots.damage(e, 28, e.center(), (e.center() - center()).normalized(), {quiet = true, tag = ""})
+	if Run.s.p_left > 0 and fmod(_beat, 3.0) < dt: G.shots.fire(es.pick_random().center() + Vector3.UP * 11, Vector3.DOWN * 16, G.rainbow(randf()), {dmg = 60.0, r = 0.26, weapon = 3, life = 3.0, grav = 20.0, boom = 3.4})
 func _thaw() -> void:
 	G.frozen = 0.0; Sfx.play("crack", 0, 1.2)
 	for e in get_tree().get_nodes_in_group("enemy"): e.freeze(false)
@@ -315,7 +354,7 @@ func _ult_tick(dt: float) -> void:
 				if es and randf() < 0.75: q = es[randi() % es.size()].center() + Fx._rv() * 1.5
 				G.shots.fire(q + Vector3.UP * 13, Vector3(randf_range(-2, 2), -20, randf_range(-2, 2)), G.rainbow(randf()), {dmg = 46.0, r = 0.26, weapon = 3, life = 3.0, grav = 25.0, boom = 3.2})
 func _overdrive() -> void:
-	over_max = {nova = 7.0, brick = 4.5, vesper = 4.0, pop = 5.0}[Run.hero.id]; over_t = over_max; _pulse = 0.0; G.hud.card(Run.hero.ult, Run.hero.name)
+	over_max = {nova = 7.0, brick = 4.5, vesper = 4.0, pop = 5.0}[Run.hero.id] + Run.s.n_od + Run.s.v_still; over_t = over_max; _pulse = 0.0; G.hud.card(Run.hero.ult, Run.hero.name)
 	if Run.hero.id == "vesper":
 		G.frozen = over_t; for e in get_tree().get_nodes_in_group("enemy"): e.freeze(true); Fx.ring(e.center(), Color(0.7, 0.9, 1), 3, 0.5)
 	G.hud.toast_t = 99.0; Sfx.play("overdrive", 3); Sfx.say("v_over"); G.slowmo(0.3, 450); G.hud.ripple(); Fx.shake(0.6)
@@ -335,10 +374,14 @@ func gain(v: float) -> void:
 func hurt(d: float, from: Vector3) -> bool:
 	if dead or inv > 0.0 or locked: return false
 	if plate and not god:
+		if Run.s.b_shrap > 0: G.shots.blast(center(), 7.0, 90 * Run.s.b_shrap, Run.hero.col, {tag = "SHRAPNEL"}, 18)
 		plate = false; plate_t = Run.plate_cd(); inv = 0.6; Sfx.play("shield", 3); Fx.shake(0.3); Fx.ring(center(), Color.WHITE, 3, 0.35); G.hud.toast("PLATE BROKEN", 1.2); return true
 	if over_t > 0: d *= 0.4
 	d *= Run.foe_dmg() * maxf(0.3, 1.0 - Run.s.armor)
 	if god: d = 0.0
+	if Run.has("mirror") and _mir <= 0.0: _mir = 1.0; Run.bolts(center(), 8, 30.0)
+	if shield > 0.0:
+		var q := minf(shield, d); shield -= q; d -= q; if d <= 0.0: inv = 0.12; Sfx.play("shield", 0); Fx.shake(0.15); return true
 	if G.bot and "--hits" in OS.get_cmdline_user_args(): print("BOT hit %.1f at %.1fs hp=%.0f from=%s pos=%s" % [d, G.time, hp, from, global_position])
 	hp -= d; inv = 0.12; Sfx.play("hurt", -1); Fx.shake(0.18 + d * 0.012); G.hud.damaged(d, from); G.style = maxf(0, G.style - d * 1.6)
 	if low() and hp + d >= maxhp * LOW: Sfx.say("v_low")

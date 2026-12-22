@@ -77,7 +77,8 @@ func _physics_process(d: float) -> void:
 	if t > limit: print("BOT TIMEOUT depth=%d zone=%s wave=%s alive=%d boss=%s goal=%s pos=%s hp=%d" % [Run.depth, G.level.zone, G.level.wave_txt, G.level.alive_count(), G.level.boss, G.level.goal, p.global_position, p.hp]); _end("timeout"); return
 	if G.hud.picking:
 		_pt += d
-		if _pt > 0.4: _pt = 0.0; G.hud._choose(G.hud._ids[randi() % G.hud._ids.size()])
+		if _pt > 0.4 and "--nobuild" in OS.get_cmdline_user_args(): _pt = 0.0; G.hud._choose(""); return
+		if _pt > 0.4: _pt = 0.0; G.hud._choose(G.level._smart(G.hud._ids))
 		return
 	_low = minf(_low, p.hp)
 	if watch: _watch(d)
@@ -92,7 +93,7 @@ func _physics_process(d: float) -> void:
 	if G.level.boss and G.level.boss.has_method("bar") and G.level.boss.waiting: G.shots.damage(G.level.boss, 1, Vector3.ZERO, Vector3.UP, {})
 	var g = G.level.goal; var gn = p.guns
 	if G.level.doors:
-		if _dc == null or not _dc in G.level.doors: _dc = G.level.doors[randi() % G.level.doors.size()]; for st in G.level.stalls: if Run.shards >= st.cost and not st.sold: p.global_position = st.p + Vector3(0, 0.3, 1.5); G.level.use()
+		if _dc == null or not _dc in G.level.doors: _dc = G.level.doors[randi() % G.level.doors.size()]; for st in G.level.stalls: if Run.shards >= st.cost and not st.sold and (st.id == "heal" or not "--nobuild" in OS.get_cmdline_user_args()): p.global_position = st.p + Vector3(0, 0.3, 1.5); G.level.use()
 		g = _dc.p
 	if e != null and (g == null or bd < 14):
 		var c: Vector3 = e.center() + e.velocity * bd * 0.004 + Vector3(sin(t * 2.3), sin(t * 3.1) * 0.5, cos(t * 1.9)) * 0.5; var v: Vector3 = c - p.eye()
@@ -100,11 +101,12 @@ func _physics_process(d: float) -> void:
 		gn.bot_fire = p.look().dot(v.normalized()) > 0.97 and not pacifist; gn.bot_alt = fmod(t, 3.0) < 0.1 and gn.cur != 2 and not pacifist
 		var ctr: Vector3 = G.level.room_c if not G.level.zone in ["wind", "rail", "arrival"] else Vector3.ZERO
 		var mv := Vector2(sin(t * 0.9), -0.6 if bd > 16 else (0.7 if bd < 6 else 0.0))
-		if ctr != Vector3.ZERO and Vector2(p.global_position.x - ctr.x, p.global_position.z - ctr.z).length() > (11 if G.level.zone == "ascent" else 22): var w: Vector3 = Basis(Vector3.UP, -p.yaw) * (ctr - p.global_position); mv = Vector2(w.x, w.z).normalized()
+		var ring: bool = is_instance_valid(G.level.zone_n) and G.level.zone_n != null and not G.level.zone_n.is_queued_for_deletion(); if ring: ctr = G.level.zone_n.global_position
+		if ctr != Vector3.ZERO and Vector2(p.global_position.x - ctr.x, p.global_position.z - ctr.z).length() > (5 if ring else (11 if G.level.zone == "ascent" else 22)): var w: Vector3 = Basis(Vector3.UP, -p.yaw) * (ctr - p.global_position); mv = Vector2(w.x, w.z).normalized()
 		inp.move = mv; inp.jump = randf() < d * 1.1; inp.dash = randf() < d * 0.5; inp.kick = bd < 2.5 and not pacifist; inp.over = p.charge >= 100 and not pacifist
 		if swap <= 0:
 			swap = randf_range(2, 4); var o := []
-			for i in 4: if gn.owned[i]: o.append(i)
+			for i in 6: if gn.owned[i]: o.append(i)
 			gn.select(o[randi() % o.size()])
 	else:
 		gn.bot_fire = false; gn.bot_alt = false; inp.move = Vector2.ZERO
@@ -121,6 +123,7 @@ func _end(why: String) -> void:
 
 func _watch(d: float) -> void:
 	for e in get_tree().get_nodes_in_group("enemy"):
+		if e.kind == "pylon": continue   # reactors never move
 		var w: Dictionary = _w.get_or_add(e.get_instance_id(), {p = e.global_position, t = 0.0, said = 0.0})
 		if not e.global_position.is_finite(): print("BOT STUCK NaN ", e.kind, " ", e.state); get_tree().quit(); return
 		w.t += d
