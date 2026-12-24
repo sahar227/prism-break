@@ -67,7 +67,7 @@ func _ready() -> void:
 
 func _bind() -> void:
 	var keys := {fwd = [KEY_W, KEY_UP], back = [KEY_S, KEY_DOWN], left = [KEY_A, KEY_LEFT], right = [KEY_D, KEY_RIGHT], jump = [KEY_SPACE],
-		dash = [KEY_SHIFT], slide = [KEY_C] if web else [KEY_CTRL, KEY_C], grapple = [KEY_E], over = [KEY_Q], kick = [KEY_F], reload = [KEY_R], w1 = [KEY_1], w2 = [KEY_2], w3 = [KEY_3], w4 = [KEY_4], w5 = [KEY_5], w6 = [KEY_6]}
+		dash = [KEY_SHIFT], slide = [KEY_C] if web else [KEY_CTRL, KEY_C], grapple = [KEY_E], over = [KEY_Q], kick = [KEY_F], reload = [KEY_R], w1 = [KEY_1], w2 = [KEY_2], w3 = [KEY_3], w4 = [KEY_4], w5 = [KEY_5], w6 = [KEY_6], w7 = [KEY_7], w8 = [KEY_8], w9 = [KEY_9]}
 	for k in keys:
 		InputMap.add_action(k)
 		for c in keys[k]:

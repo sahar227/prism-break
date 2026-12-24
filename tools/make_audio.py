@@ -94,7 +94,9 @@ def voice(only=None):
         v_boss="The A chromat has awoken", v_vivid="Vivid", v_blazing="Blazing", v_prismatic="Prismatic", v_over="Overdrive",
         v_win="The city is free", v_launch="Three. Two. One. Launch", v_low="Shields critical", v_lock="Sector locked",
         v_halo="Halo acquired", v_sun="Sun spray acquired", v_brood="Warning. Brood queen incoming", v_whirl="Warning. Whirly gig incoming",
-        v_double="Warning. That one looks like you", v_eclipse="The eclipse has begun", v_fusion="Fusion")
+        v_double="Warning. That one looks like you", v_eclipse="The eclipse has begun", v_fusion="Fusion",
+        v_pulse="Pulsar acquired", v_flak="Confetti cannon acquired", v_goo="Gloop acquired", v_bee="Bee line acquired", v_ghost="Ghost light acquired",
+        v_disco="Glitter ball acquired", v_volt="Live wire acquired", v_choir="Rocket choir acquired", v_toy="Toy box acquired")
     if only: lines = {k: lines[k] for k in only}
     tmp = os.path.join(os.environ.get("TEMP", "."), "pb_v.wav")
     for k, txt in lines.items():
@@ -264,6 +266,32 @@ def update():   # sounds added with the second pair of guns, the new bosses and 
     save("fusion", verb(mix(*[at(bell(z, 1.2, 4), i * .06) for i, z in enumerate([392, 523, 659, 784, 1046, 1318, 1568])], np.sin(sweep(60, 240, .5, -2)) * env(.5) * 1.2), 1.4, .4))
     voice(["v_halo", "v_sun", "v_brood", "v_whirl", "v_double", "v_eclipse", "v_fusion"])
 
-JOBS = {"update": update, "sfx": sfx, "voice": voice, "extra": extra, "boss": boss_music, "song_a": lambda: song("a"), "song_b": lambda: song("b")}   # pass names to render only those
+def arsenal():   # the nine guns inspired by arena shooters and toy-box shooters
+    save("pulse", drive(mix(saw(sweep(2400, 240, .28, 7)) * env(.28, k=6) * .6, np.sin(sweep(900, 110, .3, 7)) * env(.3), bell(1864, .2) * .25), 1.6), .7)
+    x = t(.45); save("pulse_orb", mix(np.sin(2*np.pi*np.cumsum(220 + 90 * np.sin(x * 60)) / SR) * env(.45, .01, 4), np.sin(sweep(140, 420, .45, -2)) * env(.45) * .6), .7)
+    save("pulse_boom", drive(verb(mix(np.sin(sweep(90, 700, .25, -3)) * env(.25, .01, 1) * .7, at(np.sin(sweep(240, 26, 1.1, 8)) * env(1.1, k=5) * 1.8, .2), at(filt(noise(.8), 2400) * env(.8, k=6), .2), at(bell(622, 1.0) * .4, .2)), 1.2, .4), 2.0))
+    save("flak", drive(mix(np.sin(sweep(320, 45, .35, 9)) * env(.35) * 1.4, filt(noise(.3), 4200) * env(.3, k=9), *[at(filt(noise(.03), 5000, "high") * env(.03) * .5, .03 + i * .022) for i in range(7)]), 2.0))
+    save("goo", mix(np.sin(sweep(140, 520, .14, -4)) * env(.14, k=3), filt(noise(.12), [300, 1200], "band") * env(.12) * .6, at(np.sin(sweep(420, 160, .1)) * env(.1) * .6, .08)), .7)
+    save("goo_stick", mix(filt(noise(.12), [200, 900], "band") * env(.12), np.sin(sweep(260, 90, .12)) * env(.12)), .5)
+    x = t(.1); save("bee", mix(saw(sweep(980, 420, .1, 3)) * env(.1) * .5, sq(2 * np.pi * 230 * x) * env(.1) * .25, filt(noise(.03), 5000, "high") * env(.03) * .5), .55)
+    save("tag", mix(bell(1318, .12), at(bell(1318, .12), .09), at(bell(1976, .3), .18)), .6)
+    x = t(.3); save("ghost", verb(mix(np.sin(2*np.pi*np.cumsum(1300 * np.exp(-x * 5) + 260 + 40 * np.sin(x * 90)) / SR) * env(.3, k=5), filt(noise(.2), [1500, 6000], "band") * env(.2) * .35), .6, .4), .65)
+    save("glass", verb(mix(*[at(bell(z, .8, 5), i * .03) for i, z in enumerate([1568, 2093, 2637, 3136])]), .9, .35), .6)
+    save("glitter", mix(*[at(bell(z, .22, 7) * (1 - i * .12), i * .028) for i, z in enumerate([2637, 2093, 2349, 1760])], np.sin(sweep(1200, 200, .16, 6)) * env(.16)), .6)
+    n = int(.8 * SR); x = np.arange(n) / SR; b = np.sign(np.sin(2*np.pi*100*x)) * .5 + saw(2*np.pi*205*x) * .4 + filt(rng.uniform(-1, 1, n), 3000, "high") * (np.sin(2*np.pi*50*x) > .3) * .9
+    fd = np.minimum(np.minimum(x, x[::-1]) / .004, 1); save("volt", b * fd, .5)
+    x = t(.7); save("volt_ball", drive(mix(saw(2*np.pi*np.cumsum(110 + 70 * np.sin(x * 40)) / SR) * env(.7, .02, 3), filt(noise(.7), 3500, "high") * (rng.uniform(0, 1, len(x)) > .6) * env(.7, .01, 4)), 1.5), .7)
+    save("rocket", drive(mix(filt(noise(.5), [250, 2600], "band") * env(.5, .01, 4), np.sin(sweep(260, 60, .3, 6)) * env(.3) * 1.2), 1.8), .75)
+    save("nuke", drive(verb(mix(filt(noise(1.2), [120, 1600], "band") * env(1.2, .05, 2.5), saw(sweep(60, 180, 1.2, -1)) * env(1.2, .05, 2.5) * .5, at(bell(523, .5), .05) * .5), .8, .3), 1.8))
+    tick = lambda: mix(filt(noise(.02), 3500, "high") * env(.02), np.sin(sweep(1800, 900, .02)) * env(.02) * .5)
+    save("toy", mix(*[at(tick(), i * .035) for i in range(6)], at(np.sin(sweep(240, 720, .2, -2)) * env(.2, k=4), .06)), .65)
+    save("toy_hop", np.sin(sweep(420, 900, .08, 2)) * env(.08, k=4), .4)
+    save("drone", mix(sq(sweep(1500, 700, .07, 3)) * env(.07) * .4, np.sin(sweep(1100, 500, .08)) * env(.08)), .4)
+    x = t(.26); q = saw(2*np.pi*np.cumsum(330 - 130 * x / .26 + 25 * np.sin(x * 150)) / SR); save("quack", drive(filt(q, [700, 2600], "band") * np.sin(np.pi * np.minimum(x / .26, 1)) ** .5, 3.0), .8)
+    riff = [(0, 220), (.13, 220), (.26, 440), (.39, 330), (.52, 392), (.65, 440)]
+    save("disco", verb(mix(*[at(mix(np.sin(sweep(150, 45, .13, 8)) * env(.13) * 1.2, filt(saw(2*np.pi*f*t(.12)), 1800) * env(.12, k=4) * .7), z) for z, f in riff], *[at(filt(noise(.05), 7000, "high") * env(.05) * .5, .065 + i * .13) for i in range(6)]), .5, .2), .8)
+    voice(["v_pulse", "v_flak", "v_goo", "v_bee", "v_ghost", "v_disco", "v_volt", "v_choir", "v_toy"])
+
+JOBS = {"update": update, "arsenal": arsenal, "sfx": sfx, "voice": voice, "extra": extra, "boss": boss_music, "song_a": lambda: song("a"), "song_b": lambda: song("b")}   # pass names to render only those
 for j in sys.argv[1:] or JOBS: JOBS[j]()
 print(len(os.listdir(OUT)), "files")

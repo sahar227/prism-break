@@ -19,6 +19,8 @@ var _dc = null
 var _low := 999.0
 var pacifist := false   # --pacifist: never shoots; --watch: reports anything that stops moving
 var watch := false
+var all := "--allguns" in OS.get_cmdline_user_args()      # carry every gun
+var all_ups := "--allups" in OS.get_cmdline_user_args()   # own one of every upgrade
 var _w := {}
 
 func _ready() -> void:
@@ -69,6 +71,9 @@ func _physics_process(d: float) -> void:
 	var p = G.player
 	if not G.bot or p == null: return
 	t += d; swap -= d; p.god = god
+	if all: all = false; for i in p.guns.DATA.size(): p.guns.give(i)
+	if all_ups:
+		all_ups = false; for k in Run.UP: if Run.UP[k].get("h", Run.hero.id) == Run.hero.id and not Run.UP[k].has("pact") and k != "parcel": Run.take(k)
 	if Run.depth != last:
 		if last >= 0: print("BOT room %d %s done in %.1fs  hp=%d/%d low=%d kills=%d shards=%d ups=%s" % [last, _z, t - t0, p.hp, p.maxhp, _low, G.kills, Run.shards, Run.got])
 		last = Run.depth; _z = "%s %s r%.0f" % [G.level.zone, G.level.arena_name, G.level.room_r]; t0 = t; _low = 999.0
@@ -105,9 +110,7 @@ func _physics_process(d: float) -> void:
 		if ctr != Vector3.ZERO and Vector2(p.global_position.x - ctr.x, p.global_position.z - ctr.z).length() > (5 if ring else (11 if G.level.zone == "ascent" else 22)): var w: Vector3 = Basis(Vector3.UP, -p.yaw) * (ctr - p.global_position); mv = Vector2(w.x, w.z).normalized()
 		inp.move = mv; inp.jump = randf() < d * 1.1; inp.dash = randf() < d * 0.5; inp.kick = bd < 2.5 and not pacifist; inp.over = p.charge >= 100 and not pacifist
 		if swap <= 0:
-			swap = randf_range(2, 4); var o := []
-			for i in 6: if gn.owned[i]: o.append(i)
-			gn.select(o[randi() % o.size()])
+			swap = randf_range(2, 4); gn.select(gn.slots.pick_random())
 	else:
 		gn.bot_fire = false; gn.bot_alt = false; inp.move = Vector2.ZERO
 		if g != null and p.rail == null and p.launch_t <= 0:   # noclip walk, about running pace

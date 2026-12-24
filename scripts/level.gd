@@ -87,7 +87,7 @@ func _ready() -> void:
 	G.again = -1
 	if G.web and not G.warmed and not OS.get_cmdline_user_args().has("--nowarm"): G.warmed = true; add_child(load("res://scripts/warm.gd").new())
 	var ua := OS.get_cmdline_user_args()
-	if Array(ua).any(func(x): return x == "--keys" or x.begins_with("--tour=") or x.begins_with("--rooms=") or x.begins_with("--cast=")): add_child(load("res://tools/tour.gd").new())
+	if Array(ua).any(func(x): return x == "--keys" or x.begins_with("--tour=") or x.begins_with("--rooms=") or x.begins_with("--cast=") or x.begins_with("--armory=")): add_child(load("res://tools/tour.gd").new())
 	elif G.bot or "--shots" in ua: add_child(load("res://tools/bot.gd").new())
 
 # ------------------------------------------------------------------ look
@@ -324,6 +324,7 @@ func _heal_mat() -> StandardMaterial3D:
 
 func arena_clear(c: Vector3, r := 125.0) -> void:
 	wave_txt = ""; drop_barrier(); G.shots.clear(true); Sfx.music("calm"); Sfx.play("wave_clear", 3); Sfx.say("v_clear"); G.slowmo(0.3, 700); Fx.free_wave(c, r); Fx.shake(0.5); G.hud.ripple(); G.hud.card("COLOR RESTORED", arena_name if zone != "boss" else Run.MINIS[door.boss] + " DOWN"); if Run.s.noheal <= 0: G.player.heal(10 + Run.s.mend)
+	if Run.s.interest > 0: var pay: float = minf(25.0, Run.shards * 0.1) * Run.s.interest * (2.0 if Run.has("hedge") else 1.0); if pay >= 1.0: Run.add_shards(pay); G.hud.toast("SAVINGS  +%d SHARDS" % int(ceil(pay * Run.s.greed)), 2.5)
 	G.player.guns.refill(1)
 	for i in 7: Fx.ring(c + Vector3.UP * 0.4, G.RAINBOW[i], 14 + i * 7, 0.7 + i * 0.13)
 	for i in 10: Fx.confetti(c + Vector3(randf_range(-20, 20), 14, randf_range(-20, 20)), Color.WHITE, 24, 7, 0.24, true)
@@ -405,7 +406,8 @@ func _clean() -> void:
 	pickups.clear(); G.shots.clear(); free_room(); _close_gates(); for b in bridges: _bridge(b, false)
 	Fx.clear_paint()
 func _place(p: Vector3, yaw := 0.0, floor_y := -22.0) -> void:
-	var q = G.player; q.dead = false; q.locked = false; q.safe = p; kill_y = p.y - 32; q.floor_y = p.y + floor_y; q.shield = Run.s.guard; q.yaw = yaw; q.pitch = 0; q.inv = 1.2; q.dashes = Run.dashes(); q.respawn_at(p); q.cam.make_current()
+	var q = G.player; q.dead = false; q.locked = false; q.safe = p; kill_y = p.y - 32; q.floor_y = p.y + floor_y; q.shield = Run.s.guard; if q.over_t <= 0.0: q.charge = maxf(q.charge, Run.s.prep)
+	q.yaw = yaw; q.pitch = 0; q.inv = 1.2; q.dashes = Run.dashes(); q.respawn_at(p); q.cam.make_current()
 
 ## A run starts here. `at` is the first room (tests jump ahead).
 func start_run(h: int, at := 1, force := {}) -> void:
@@ -562,7 +564,7 @@ func got(id: String) -> void:
 	if id == "": return
 	if id.begins_with("ev:"): _event(id.substr(3)); return
 	Run.take(id); var p = G.player; var c: Color = Run.info(id).col; Fx.ring(p.global_position + Vector3.UP * 0.3, c, 6, 0.5); Fx.confetti(p.global_position + p.look() * 3 + Vector3.UP * 2, c, 30, 9, 0.18, true); Sfx.play("weapon_get", 1)
-	if id.begins_with("gun:"): var i := int(id.substr(4)); G.hud.weapon_card(i); if i > 0: Sfx.say(["", "v_boom", "v_lance", "v_gum", "v_halo", "v_sun"][i])
+	if id.begins_with("gun:"): var i := int(id.substr(4)); G.hud.weapon_card(i); if i > 0: Sfx.say(p.guns.VOICE[i])
 
 ## A quiet room with a strange offer: three pacts, or three odd deals.
 func _mystery() -> void:
@@ -634,7 +636,7 @@ func _rail_room() -> void:
 func _shop() -> void:
 	make_room(true); _place(AR + Vector3(0, 0.2, 12)); _sky("candy", 0.0); Sfx.music("calm"); _title("MARKET"); Fx.free_wave(AR, 125); G.hud.toast("Walk up to an item and press E to buy", 4)
 	var ids: Array = Run.offer(3) + Run.offer(1, 2); var l := []; for i in ids: if not i in l.map(func(q): return q.id): l.append({id = i, cost = Run.price(i)})
-	var g := Run.gun_drop(0.12); if g: l.append({id = g, cost = 170})
+	var g := Run.gun_drop(0.55); if g: l.append({id = g, cost = Run.price(g)})
 	l.append({id = "heal", cost = 35})
 	for i in l.size():
 		var x: Dictionary = l[i]; var a := lerpf(-1.0, 1.0, float(i) / maxi(1, l.size() - 1)); var p := AR + Vector3(a * 10.5, 0, -2.5 - 4.5 * cos(a * 1.4)); var f: Dictionary = {n = "PAINT KIT", d = "Heal 35", col = Color(0.2, 0.95, 0.5)} if x.id == "heal" else Run.info(x.id); x.col = f.col
@@ -742,7 +744,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			o.v.y -= 22 * dt; var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o.m.global_position, o.m.global_position + o.v * dt + Vector3.DOWN * 0.3, 1)); if h: o.v = o.v.bounce(h.normal) * 0.5
 		o.m.global_position += o.v * dt; o.m.rotate_y(dt * 5)
-		if o.t > 0.35 and d.length() < 1.3: p.heal(4); p.gain(1.0); Sfx.play("pickup", -9, 1.0 + randf() * 0.3); Fx.burst(o.m.global_position, Color(0.3, 1, 0.5), 5, 5, 0.09); o.m.queue_free(); pickups.remove_at(i)
+		if o.t > 0.35 and d.length() < 1.3: p.heal(4 * (1.0 + Run.s.snack)); p.gain(1.0 + 3.0 * Run.s.snack); Sfx.play("pickup", -9, 1.0 + randf() * 0.3); Fx.burst(o.m.global_position, Color(0.3, 1, 0.5), 5, 5, 0.09); o.m.queue_free(); pickups.remove_at(i)
 		elif o.t > 25: o.m.queue_free(); pickups.remove_at(i)
 
 func _process(dt: float) -> void:

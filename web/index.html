@@ -23,7 +23,7 @@ h1 { margin: 0; font-size: clamp(56px, 10vw, 150px); line-height: .84; font-weig
 <div id="load"><h1>PRISM<br>BREAK</h1><div id="bar"><div id="fill"></div></div><p id="msg" role="status">Loading the city</p></div>
 <script src="index.js"></script>
 <script>
-const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14112768,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, load = document.getElementById('load'), fill = document.getElementById('fill'), msg = document.getElementById('msg');
+const cfg = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":15692312,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, load = document.getElementById('load'), fill = document.getElementById('fill'), msg = document.getElementById('msg');
 const fail = t => { load.classList.remove('done'); document.getElementById('bar').style.display = 'none'; msg.textContent = t; };
 // test flags (?args=--bot,--depth=4) are only read when the page is served from this computer
 if (['localhost', '127.0.0.1'].includes(location.hostname)) { const a = new URLSearchParams(location.search).get('args'); if (a) cfg.args = ['--', ...a.split(',')]; }

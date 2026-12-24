@@ -68,6 +68,32 @@ func _ready() -> void:
 		_beam = MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 1; cy.bottom_radius = 1; cy.height = 1; cy.radial_segments = 6; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_color = Color(2, 0.2, 0.9, 0.8); cy.material = m; _beam.mesh = cy; _beam.top_level = true; _beam.visible = false; _beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_beam)
 
+## Two ways to be made harmless for a while: dancing, or being a rubber duck. Both hold every attack.
+var dance_t := 0.0
+var duck_t := 0.0
+var _duck: Node3D
+func party(sec: float) -> void:
+	if not alive or state == "spawn" or duck_t > 0.0: return
+	if dance_t <= 0.0: _calm(); Fx.ring(center(), G.rainbow(randf()), 2.5, 0.3)
+	dance_t = maxf(dance_t, sec)
+func quack(sec: float) -> void:
+	if not alive or state == "spawn" or duck_t > 0.0 or kind == "brute" or mod != "": return
+	_calm(); dance_t = 0.0; duck_t = sec; model.visible = false; _duck = G.model("duck"); add_child(_duck); _duck.scale = Vector3.ONE * 1.5 * sc; _duck.position.y = 0.0 if kind != "wisp" else -0.5
+	Sfx.at("quack", center(), 6); Fx.confetti(center(), Color(1, 0.85, 0.1), 18, 8); Fx.ring(center(), Color(1, 0.85, 0.1), 3, 0.35)
+func _calm() -> void:
+	_go("move"); if _beam: _beam.visible = false
+	model.position.y = 0.0; model.rotation = Vector3.ZERO; model.scale = Vector3.ONE * sc
+func _silly(dt: float) -> void:
+	var was := duck_t > 0.0; duck_t -= dt; dance_t -= dt; atk = maxf(atk, 0.9)
+	if kind == "wisp": velocity = velocity.lerp(Vector3.ZERO, 1 - exp(-dt * 4))
+	else: velocity.y -= 25.0 * dt
+	if knock <= 0.0 and kind != "wisp": _hv(Vector3(sin(t * 0.9), 0, cos(t * 1.3)) * (2.4 if was else 0.0), dt)
+	if was: _face(velocity, dt, 6); _duck.rotation.z = sin(t * 11.0) * 0.16; if randf() < dt * 0.6: Sfx.at("quack", center(), -4, 1.15)
+	else: model.rotation.y = sin(t * 3.6) * 1.4; model.rotation.z = sin(t * 7.2) * 0.2; model.position.y = absf(sin(t * 7.2)) * 0.3
+	move_and_slide()
+	if was and duck_t <= 0.0: _duck.queue_free(); model.visible = true; Fx.burst(center(), Color(1, 0.85, 0.1), 12, 8)
+	if duck_t <= 0.0 and dance_t <= 0.0: _calm()
+
 func near(p: Vector3) -> float: return maxf(0.0, center().distance_to(p) - rad)
 func pull(v: Vector3) -> void:
 	velocity += v * (1.0 if kind != "brute" else 0.4); knock = 0.25
@@ -77,6 +103,8 @@ func take_hit(d: float, pos: Vector3, dir: Vector3, info: Dictionary) -> bool:
 	var crit: bool = kind in ["trooper", "brute", "lancer", "warden"] and pos.y > global_position.y + st.h * 0.8 and not info.get("quiet", false)
 	if crit: d *= 1.6
 	if state == "rest" and kind == "roller": d *= 1.6; crit = true
+	if duck_t > 0.0: d *= 2.0
+	elif dance_t > 0.0: d *= 1.25
 	if ward > 0.0:
 		ward -= d; feedback(d, pos, false, info, true)
 		if ward <= 0.0: _ward.queue_free(); Sfx.at("crack", center(), 3, 1.4); Fx.ring(center(), MODC.WARDED, 5, 0.4); Fx.confetti(center(), MODC.WARDED, 24, 10)
@@ -91,6 +119,8 @@ func take_hit(d: float, pos: Vector3, dir: Vector3, info: Dictionary) -> bool:
 
 func _die(dir: Vector3, info: Dictionary) -> void:
 	alive = false; remove_from_group("enemy"); var c := center(); var pc: Color = G.RAINBOW[randi() % 7]
+	if duck_t > 0.0: Sfx.at("quack", c, 6, 0.7); G.add_style("DUCK HUNT", 15)
+	elif dance_t > 0.0: G.add_style("LAST DANCE", 12)
 	var big := kind == "brute"
 	Sfx.at("kill", c, 2, 1.0 if not big else 0.6); if big: Sfx.at("explode", c, 4)
 	Fx.flash(c, pc, 2.0 * rad + 0.6, 0.3); Fx.burst(c, pc, 22, 15, 0.16, 0.5, dir); Fx.confetti(c, pc, 16 if not big else 44, 9, 0.17 * (1 + rad * 0.4), false, dir + Vector3.UP); Fx.smoke(c, pc, 5, 1.4 * rad + 0.5, 4)
@@ -115,6 +145,7 @@ func _physics_process(dt: float) -> void:
 		return
 	var pl = G.player
 	if pl == null or pl.dead: velocity = velocity.move_toward(Vector3.ZERO, dt * 10); move_and_slide(); return
+	if duck_t > 0.0 or dance_t > 0.0: _silly(dt); return
 	if kind != "wisp": velocity.y -= 25.0 * dt
 	if knock <= 0.0: call("_" + kind, dt)
 	elif is_on_floor(): velocity.x *= 1 - dt * 4; velocity.z *= 1 - dt * 4

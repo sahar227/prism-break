@@ -15,9 +15,10 @@ What changes from run to run:
 - **Rooms** are generated from five floor shapes with random structures. A fight can be waves, survival, hold the ring, or break the reactors, and may carry a twist such as low gravity or giants for extra shards.
 - **Bosses:** three of five mini bosses (Rampart, Null Wyrm, Brood Queen, Whirligig, The Understudy) wait in rooms that move around, behind unnamed gates. The last room holds the Achromat or the Eclipse.
 - **Enemies:** the five special types (wisp, lancer, lobber, warden, roller) join in a random order.
-- **Fusions:** own both pieces of a pair and they fuse into something stronger. Cards show the recipe; the pause menu lists the ones in reach.
+- **Upgrades:** 138, counting pacts, hero-only and gun upgrades. A card you were already shown this run, or built with last run, comes up less often.
+- **Fusions:** 28 pairs. Own both pieces of a pair and they fuse into something stronger. Cards show the recipe; the pause menu lists the ones in reach.
 - **Mystery rooms** offer pacts (strong, with a cost) or odd deals.
-- **Guns** other than your own are rare: a lucky find, or an expensive market stall. HALO and SUNSPRAY belong to no hero.
+- **Guns:** fifteen. Your hero brings one; free finds are rare, but about half of all markets sell one. Eleven belong to no hero: HALO, SUNSPRAY, PULSAR, CONFETTI CANNON, GLOOP, BEELINE, GHOSTLIGHT, GLITTERBALL, LIVEWIRE, ROCKET CHOIR and TOYBOX.
 
 | Hero | Gun | Passive | Ultimate |
 |---|---|---|---|
@@ -27,13 +28,13 @@ What changes from run to run:
 | POP (120 Light) | Gumball | Wider blasts, cluster gumballs | Gumball Rain |
 
 ## Controls
-WASD move, Space jump (twice), Shift dash, Ctrl slide / slam in the air, E grapple or buy, F kick and parry, R reload, Q ultimate, left and right mouse fire, 1-6 or wheel swap guns, Esc pause. In the browser, slide / slam is C, because Ctrl+W would close the tab.
+WASD move, Space jump (twice), Shift dash, Ctrl slide / slam in the air, E grapple or buy, F kick and parry, R reload, Q ultimate, left and right mouse fire, number keys (in the order you found them) or wheel swap guns, Esc pause. In the browser, slide / slam is C, because Ctrl+W would close the tab.
 
 ## Tests
 - `sh tools/compile.sh` parses every script.
-- `godot --headless --path . -- --keys` plays through menus and movement with real input events.
+- `godot --headless --path . -- --keys` plays through menus and movement with real input events. Add `--rules=guns` or `--rules=special` to test every gun, or the upgrade and run rules, instead. The three can run side by side.
 - `sh tools/check.sh --bot --god --hero=0 --depth=1 --until=4 --speed=4` runs the autopilot.
-- Extra autopilot flags: `--room=TYPE` (also a mini boss id such as `brood`), `--obj=waves|survive|hold|reactor`, `--twist=ID`, `--final=achromat|eclipse`. IDs are in `scripts/run.gd`. `--nobuild` skips every upgrade, to check that late rooms demand one. The difficulty curve is the block of small functions starting at `foe_hp` in `scripts/run.gd`.
+- Extra autopilot flags: `--room=TYPE` (also a mini boss id such as `brood`), `--obj=waves|survive|hold|reactor`, `--twist=ID`, `--final=achromat|eclipse`. IDs are in `scripts/run.gd`. `--bot --armory=dps` prints the damage per second of every other gun (`--second` for the rest). `--allguns` carries every gun and `--allups` owns one of every upgrade, to shake out errors. `--nobuild` skips every upgrade, to check that late rooms demand one. The difficulty curve is the block of small functions starting at `foe_hp` in `scripts/run.gd`.
 - `--tour=DIR`, `--rooms=DIR` and `--cast=DIR` photograph the menus, generated rooms, and newer enemies.
 - `sh tools/shoot.sh DEPTH EVERY LIMIT OUTDIR` does the same in a window and saves screenshots.
 

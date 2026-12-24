@@ -10,11 +10,13 @@ var col := Color(1, 0.3, 0.2)
 var model: Node3D
 var alive := true
 var parts: Array = []
-var _flash := 0.0
+var _flash := -1.0       # above 0: lit. It then rests 0.1 s, so fast guns make enemies blink, not glow
 var burn_t := 0.0
 var burn_d := 0.0
 var chill_t := 0.0
 var mark_t := 0.0
+var acid_t := 0.0
+var hits := 0            # for Layering
 var _btick := 0.0
 static var flash_mat: StandardMaterial3D
 
@@ -49,12 +51,13 @@ func feedback(dmg: float, pos: Vector3, crit: bool, info: Dictionary, blocked :=
 	G.landed += 1
 	Fx.number(pos, dmg, Color(1, 0.9, 0.25) if crit else Color.WHITE, crit); Fx.burst(pos, col, 4 if not crit else 10, 9, 0.1, 0.3)
 	if G.player: G.player.gain(minf(dmg, 150.0) * 0.022)
-	if _flash <= 0.0:
+	if _flash <= -0.1:
+		_flash = 0.055
 		for p in parts: if is_instance_valid(p): p.material_overlay = flash_mat
-	_flash = 0.055
 
 func tick_flash(dt: float) -> void:
-	chill_t -= dt; mark_t -= dt
+	chill_t -= dt; mark_t -= dt; acid_t -= dt
+	if acid_t > 0.0 and alive and randf() < dt * 5.0: Fx.burst(center() + Fx._rv() * rad * 0.7, Color(0.6, 1, 0.1), 1, 3, 0.13, 0.4, Vector3.DOWN)
 	if burn_t > 0.0 and alive:
 		burn_t -= dt; _btick -= dt
 		if _btick <= 0.0: _btick = 0.35; Fx.burst(center() + Fx._rv() * rad * 0.6, Color(1, 0.35, 0.3), 5, 4, 0.14, 0.45, Vector3.UP, -6.0); G.shots.damage(self, burn_d, center(), Vector3.UP, {quiet = true, dot = true})
@@ -64,6 +67,7 @@ func tick_flash(dt: float) -> void:
 		_flash -= dt
 		if _flash <= 0.0:
 			for p in parts: if is_instance_valid(p): p.material_overlay = null
+	else: _flash -= dt
 
 func to_player() -> Vector3: return G.player.center() - center()
 func can_see(from: Vector3) -> bool:

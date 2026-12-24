@@ -111,7 +111,7 @@ func _physics_process(dt: float) -> void:
 	if _in("over") and charge >= 100.0 and over_t <= 0.0: _overdrive()
 	if _in("kick") and kick_cd <= 0.0: _kick()
 	if rail: _ride(dt); return
-	var sp: float = SPEED * Run.s.speed * (1.25 if over_t > 0 else 1.0)
+	var sp: float = SPEED * Run.speed() * (1.25 if over_t > 0 else 1.0)
 	var on := is_on_floor()
 
 	if on:
@@ -172,7 +172,8 @@ func _physics_process(dt: float) -> void:
 					_jump(JUMP)
 					if sliding: sliding = false; velocity += slide_v.normalized() * 2.5; G.add_style("SLIDE HOP", 3)
 			elif jumps > 0:
-				jumps -= 1; _jump(JUMP * 0.95); Sfx.play("djump", -3); Fx.ring(global_position, Color(0.5, 0.95, 1), 1.6, 0.3)
+				jumps -= 1; _jump(JUMP * 0.95); if Run.s.litter > 0: G.shots.fire(global_position, Vector3.DOWN * 12, Run.hero.col, {dmg = 70.0 * Run.s.litter, r = 0.22, life = 4.0, grav = 22.0, boom = 3.4, kind = "goo", hold = 14.0})
+				Sfx.play("djump", -3); Fx.ring(global_position, Color(0.5, 0.95, 1), 1.6, 0.3)
 				if wish.length() > 0.1:
 					var h2 := wish * maxf(Vector2(velocity.x, velocity.z).length(), sp * 0.8); velocity.x = h2.x; velocity.z = h2.z
 	move_and_slide()
@@ -208,9 +209,12 @@ func _land() -> void:
 		slamming = false; velocity = Vector3.ZERO; var hgt := clampf(slam_from - global_position.y, 3, 16); var r: float = (4.0 + hgt * 0.28) * (1.0 + (Run.s.slam - 1.0) * 0.4)
 		Sfx.play("slam", 2); Fx.shake(0.6); Fx.ring(global_position + Vector3.UP * 0.15, Color(1, 0.8, 0.2), r * 1.3, 0.45); Fx.confetti(global_position, Color(1, 0.8, 0.2), 20, 10); Fx.splat(global_position, G.RAINBOW[randi() % 7], r * 0.55)
 		inv = maxf(inv, 0.3); _dip = 0.4
+		var struck := 0
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var d: float = e.center().distance_to(global_position) - e.radius()
-			if d < r: G.shots.damage(e, (40 + hgt * 5) * Run.s.slam, e.center(), (e.center() - global_position).normalized() + Vector3.UP * 1.3, {push = 13.0, tag = "METEOR"})
+			if d < r: struck += 1; G.shots.damage(e, (40 + hgt * 5) * Run.s.slam, e.center(), (e.center() - global_position).normalized() + Vector3.UP * 1.3, {push = 13.0, tag = "METEOR"})
+		if struck > 0 and Run.s.b_dive > 0: heal(struck * Run.s.b_dive)
+		if struck > 0 and Run.has("head") and not plate: plate = true; Sfx.play("shield", -2, 1.4)
 		if Run.has("comet"): Run.bolts(global_position + Vector3.UP, 6)
 		for i in int(Run.s.b_after): _after(global_position, 0.32 * (i + 1), r * (1.25 + 0.25 * i))
 	elif _fallv < -9: Sfx.play("land", -5); _dip = clampf(-_fallv * 0.012, 0, 0.3)
@@ -318,6 +322,7 @@ func _streak(dmg: float, dir: Vector3) -> void:
 func _on_dash() -> void:
 	if Run.has("light"): Run.boost_t = 1.5
 	if Run.s.n_slip > 0: guns.load_part(Run.s.n_slip)
+	if Run.s.n_static > 0: Run.strike(center(), 6 if Run.has("storm2") else 3, 35.0 * Run.s.n_static * (2.0 if Run.has("storm2") else 1.0), 12.0, Run.hero.col)
 	if Run.s.n_trail > 0: _decoy(global_position + Vector3.UP, 45.0 * Run.s.n_trail)
 func _decoy(p: Vector3, d: float) -> void:
 	for i in 3: Fx.ring(p + Vector3.UP * (i * 0.5 - 0.6), Run.hero.col, 1.1, 0.5)
@@ -329,9 +334,12 @@ func _after(p: Vector3, t: float, r: float) -> void:
 	Fx.ring(p + Vector3.UP * 0.2, Run.hero.col, r * 1.3, 0.4); Fx.shake(0.3); Sfx.at("stomp", p, 2, 1.2)
 	for e in get_tree().get_nodes_in_group("enemy"):
 		var d: float = e.center().distance_to(p) - e.radius(); if d < r: G.shots.damage(e, 55 * Run.s.slam, e.center(), (e.center() - p).normalized() + Vector3.UP, {push = 9.0, tag = "AFTERSHOCK"})
-## Steady upgrade effects: Walking Festival's beat and Leftovers.
+## Steady upgrade effects, only while something hostile is alive.
 func _upkeep(dt: float) -> void:
 	_beat += dt; var es := get_tree().get_nodes_in_group("enemy"); if es.is_empty(): return
+	if Run.s.regen > 0 and Run.calm_t > 4.0: heal(Run.s.regen * dt)
+	if Run.s.hunger > 0 and hp > 20.0 and not god: hp -= Run.s.hunger * dt
+	if Run.s.side > 0 and fmod(_beat, 4.0) < dt: Sfx.play("rocket", -8, 1.3); for i in int(Run.s.side): G.shots.fire(center() + Vector3.UP * 0.8, Vector3(randf_range(-1, 1), 1.6, randf_range(-1, 1)).normalized() * 26, G.rainbow(randf()), {dmg = 55.0, r = 0.12, life = 4.0, home = es.pick_random(), turn = 5.0, long = 2.5, boom = 2.6, kind = "rocket"})
 	if Run.has("fest") and fmod(_beat, 0.8) < dt:
 		Fx.ring(global_position + Vector3.UP * 0.2, G.RAINBOW[int(_beat / 0.8) % 7], 9, 0.4)
 		for e in es: if e.near(center()) < 8.0: G.shots.damage(e, 28, e.center(), (e.center() - center()).normalized(), {quiet = true, tag = ""})
@@ -357,7 +365,7 @@ func _overdrive() -> void:
 	over_max = {nova = 7.0, brick = 4.5, vesper = 4.0, pop = 5.0}[Run.hero.id] + Run.s.n_od + Run.s.v_still; over_t = over_max; _pulse = 0.0; G.hud.card(Run.hero.ult, Run.hero.name)
 	if Run.hero.id == "vesper":
 		G.frozen = over_t; for e in get_tree().get_nodes_in_group("enemy"): e.freeze(true); Fx.ring(e.center(), Color(0.7, 0.9, 1), 3, 0.5)
-	G.hud.toast_t = 99.0; Sfx.play("overdrive", 3); Sfx.say("v_over"); G.slowmo(0.3, 450); G.hud.ripple(); Fx.shake(0.6)
+	heal(Run.s.curtain); G.hud.toast_t = 99.0; Sfx.play("overdrive", 3); Sfx.say("v_over"); G.slowmo(0.3, 450); G.hud.ripple(); Fx.shake(0.6)
 	for i in 5: Fx.ring(global_position + Vector3.UP * (0.2 + i * 0.3), G.RAINBOW[i], 7 + i * 2, 0.5 + i * 0.1)
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if e.center().distance_to(global_position) < 9: G.shots.damage(e, 45, e.center(), (e.center() - global_position).normalized() + Vector3.UP * 0.5, {push = 14.0})
@@ -373,6 +381,9 @@ func gain(v: float) -> void:
 
 func hurt(d: float, from: Vector3) -> bool:
 	if dead or inv > 0.0 or locked: return false
+	if d > 0.0 and Run.s.dodge > 0 and randf() < Run.s.dodge: inv = 0.3; Sfx.play("dash", -6, 1.6); Fx.ring(center(), Color.WHITE, 2.0, 0.25, look()); return false
+	if d > 0.0:
+		Run.calm_t = 0.0; if Run.s.thorn > 0: Run.pulse.call_deferred(center(), 7.0, 60.0 * Run.s.thorn, Run.hero.col, "")
 	if plate and not god:
 		if Run.s.b_shrap > 0: G.shots.blast(center(), 7.0, 90 * Run.s.b_shrap, Run.hero.col, {tag = "SHRAPNEL"}, 18)
 		plate = false; plate_t = Run.plate_cd(); inv = 0.6; Sfx.play("shield", 3); Fx.shake(0.3); Fx.ring(center(), Color.WHITE, 3, 0.35); G.hud.toast("PLATE BROKEN", 1.2); return true
@@ -388,7 +399,12 @@ func hurt(d: float, from: Vector3) -> bool:
 	if hp <= 0.0: _die()
 	return true
 
+var _called := -1        # the room in which Close Call was last used
 func _die() -> void:
+	if Run.s.nearmiss > 0 and _called != Run.depth:
+		_called = Run.depth; var ph := Run.has("phoenix"); hp = maxhp * 0.4 if ph else 1.0; inv = 1.6; G.slowmo(0.3, 500); Sfx.play("crack", 3, 0.8); Fx.shake(0.5); G.hud.ripple(); G.hud.toast("PHOENIX" if ph else "CLOSE CALL", 2.0)
+		if ph: for e in get_tree().get_nodes_in_group("enemy"): e.burn_t = 4.0; e.burn_d = maxf(e.burn_d, 14.0)
+		return
 	if Run.s.revive > 0 and not revived:
 		revived = true; hp = maxhp * 0.5; inv = 2.5; G.slowmo(0.2, 900); Sfx.play("overdrive", 3); G.hud.ripple(); G.hud.card("SECOND COAT", "NOT DONE YET"); G.shots.clear(true)
 		for i in 5: Fx.ring(global_position + Vector3.UP * 0.4, G.RAINBOW[i], 8 + i * 3, 0.5 + i * 0.1)

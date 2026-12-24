@@ -1,5 +1,6 @@
 extends Node3D
-## Six guns. A hero starts with one and rarely sees another. Right click is strong but slow to recharge.
+## Fifteen guns. A hero starts with one of the first four and has to find or buy any other. Right click is strong but slow to recharge.
+## Guns 0 to 5 fire from here, 6 to 14 from arsenal.gd.
 
 const DATA := [
 	{name = "PIXIE", model = "gun_pixie", max = 48.0, rel = 1.15, cd = 0.072, col = Color(0.15, 0.95, 1), alt = "SWARM", pos = Vector3(0.24, -0.23, -0.42), muz = Vector3(0, 0.03, -0.5)},
@@ -7,12 +8,24 @@ const DATA := [
 	{name = "PRISM LANCE", model = "gun_lance", max = 5.0, rel = 1.3, cd = 0.55, col = Color(1, 0.3, 0.9), alt = "ZOOM", pos = Vector3(0.23, -0.23, -0.38), muz = Vector3(0, 0.04, -0.62)},
 	{name = "GUMBALL", model = "gun_gum", max = 8.0, rel = 1.4, cd = 0.36, col = Color(0.55, 1, 0.25), alt = "BLACK HOLE", pos = Vector3(0.25, -0.26, -0.42), muz = Vector3(0, 0.07, -0.44)},
 	{name = "HALO", model = "gun_halo", max = 6.0, rel = 1.3, cd = 0.42, col = Color(0.4, 0.7, 1), alt = "ORBIT", pos = Vector3(0.31, -0.33, -0.56), muz = Vector3(0, 0.09, -0.40)},
-	{name = "SUNSPRAY", model = "gun_sun", max = 70.0, rel = 1.5, cd = 0.065, col = Color(1, 0.72, 0.15), alt = "SOLAR FLARE", pos = Vector3(0.24, -0.23, -0.40), muz = Vector3(0, 0.045, -0.46)}]
-const ALT := [6.0, 6.0, 1.0, 11.0, 10.0, 7.0]      # seconds between right clicks
+	{name = "SUNSPRAY", model = "gun_sun", max = 70.0, rel = 1.5, cd = 0.065, col = Color(1, 0.72, 0.15), alt = "SOLAR FLARE", pos = Vector3(0.24, -0.23, -0.40), muz = Vector3(0, 0.045, -0.46)},
+	{name = "PULSAR", model = "gun_pulse", max = 14.0, rel = 1.3, cd = 0.42, col = Color(0.72, 0.38, 1), alt = "SLOW ORB", pos = Vector3(0.24, -0.23, -0.42), muz = Vector3(0, 0.04, -0.42), d = "A precise beam. Shoot your own orb with it for a huge implosion"},
+	{name = "CONFETTI CANNON", model = "gun_flak", max = 8.0, rel = 1.4, cd = 0.58, col = Color(1, 0.34, 0.25), alt = "PARTY SHELL", pos = Vector3(0.27, -0.27, -0.40), muz = Vector3(0, 0.045, -0.40), d = "Hot shards that bounce around corners"},
+	{name = "GLOOP", model = "gun_goo", max = 20.0, rel = 1.4, cd = 0.2, col = Color(0.6, 1, 0.12), alt = "BIG GLOB", pos = Vector3(0.25, -0.29, -0.42), muz = Vector3(0, 0.034, -0.38), d = "Globs stick to anything and burst when someone comes close"},
+	{name = "BEELINE", model = "gun_bee", max = 40.0, rel = 1.2, cd = 0.09, col = Color(1, 0.82, 0.15), alt = "TAG", pos = Vector3(0.24, -0.23, -0.40), muz = Vector3(0, 0.035, -0.43), d = "Tag an enemy and every dart flies to it"},
+	{name = "GHOSTLIGHT", model = "gun_ghost", max = 24.0, rel = 1.4, cd = 0.16, col = Color(0.3, 1, 0.8), alt = "GLASS WALL", pos = Vector3(0.24, -0.24, -0.40), muz = Vector3(0, 0.042, -0.43), d = "Shoots through walls, and shows who hides behind them"},
+	{name = "GLITTERBALL", model = "gun_disco", max = 12.0, rel = 1.3, cd = 0.32, col = Color(1, 0.4, 0.8), alt = "DISCO BALL", pos = Vector3(0.25, -0.25, -0.42), muz = Vector3(0, 0.037, -0.36), d = "Light bounces off walls into enemies, harder each time"},
+	{name = "LIVEWIRE", model = "gun_volt", max = 80.0, rel = 1.5, cd = 0.08, col = Color(0.45, 0.75, 1), alt = "BALL LIGHTNING", pos = Vector3(0.26, -0.26, -0.40), muz = Vector3(0, 0.04, -0.36), d = "Lightning that aims itself and jumps between enemies"},
+	{name = "ROCKET CHOIR", model = "gun_choir", max = 10.0, rel = 1.8, cd = 0.35, col = Color(1, 0.3, 0.32), alt = "GRAND FINALE", pos = Vector3(0.27, -0.28, -0.40), muz = Vector3(0, 0.045, -0.36), d = "Hold to load up to five rockets, let go to fire them all"},
+	{name = "TOYBOX", model = "gun_toy", max = 5.0, rel = 1.5, cd = 0.5, col = Color(0.35, 1, 0.72), alt = "SIDEKICK", pos = Vector3(0.28, -0.29, -0.42), muz = Vector3(0, 0.052, -0.28), d = "Wind-up bombs that run after the closest enemy"}]
+const VOICE := ["", "v_boom", "v_lance", "v_gum", "v_halo", "v_sun", "v_pulse", "v_flak", "v_goo", "v_bee", "v_ghost", "v_disco", "v_volt", "v_choir", "v_toy"]
+const ALT := [6.0, 6.0, 1.0, 11.0, 10.0, 7.0, 2.4, 6.0, 7.0, 5.0, 11.0, 15.0, 9.0, 18.0, 22.0]      # seconds between right clicks
 var player
-var owned := [false, false, false, false, false, false]
+var owned := []
+var slots := []          # owned guns in the order they were found: number keys follow this
+var ars                  # arsenal.gd
 var cur := 0
-var ammo := [48.0, 6.0, 5.0, 8.0, 6.0, 70.0]
+var ammo := []
 var rel := 0.0           # seconds of reload left, 0 = not reloading
 var rel_max := 1.0
 var _relin := false
@@ -53,14 +66,15 @@ func _arm(m: Node3D) -> void:
 			_view(mt); x.set_surface_override_material(i, mt)
 
 func _ready() -> void:
+	ars = load("res://scripts/arsenal.gd").new(); ars.g = self; ars.player = player; add_child(ars)
 	for d in DATA:
-		var m := G.model(d.model); m.visible = false; add_child(m); m.position = d.pos; models.append(m)
+		owned.append(false); ammo.append(0.0); var m := G.model(d.model); m.visible = false; add_child(m); m.position = d.pos; models.append(m)
 		for x in G.meshes(m):
 			x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for i in x.mesh.get_surface_count():
 				var mt: Material = x.mesh.surface_get_material(i)
 				if mt: _view(mt)
-	cur = Run.hero.gun; owned[cur] = true; for i in 6: ammo[i] = mag(i)
+	cur = Run.hero.gun; owned[cur] = true; slots = [cur]; for i in DATA.size(): ammo[i] = mag(i)
 	models[cur].visible = true
 	for m in models: _arm(m)
 	_chg = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = 0.05; s.height = 0.1; var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = Color(2.5, 1.0, 2.4)
@@ -68,12 +82,14 @@ func _ready() -> void:
 	_chg.mesh = s; models[2].add_child(_chg); _chg.position = Vector3(0, 0.036, -0.6); _chg.visible = false
 
 func give(i: int) -> void:
+	if not i in slots: slots.append(i)
 	owned[i] = true; ammo[i] = mag(i); select(i)
 func select(i: int) -> void:
 	if i == cur or not owned[i]: return
-	rel = 0.0; models[cur].visible = false; cur = i; models[i].visible = true; _swap = 1.0; charge = 0; cd = maxf(cd, 0.12); Sfx.play("switch", -4); Sfx.loop("lance_charge", false)
+	rel = 0.0; ars.away(); if Run.s.mixer > 0: Run.swap_t = 3.0
+	models[cur].visible = false; cur = i; models[i].visible = true; _swap = 1.0; charge = 0; cd = maxf(cd, 0.12); Sfx.play("switch", -4); Sfx.loop("lance_charge", false)
 func refill(k: float) -> void:
-	for i in 6: ammo[i] = minf(mag(i), ammo[i] + mag(i) * k)
+	for i in DATA.size(): ammo[i] = minf(mag(i), ammo[i] + mag(i) * k)
 	if ammo[cur] >= mag(cur): rel = 0.0
 func mag(i: int) -> float: return maxf(1.0, roundf(DATA[i].max * Run.s.ammo))
 ## Put part of a magazine back without a reload.
@@ -89,6 +105,7 @@ func kick_anim() -> void: _kick = 1.0
 func muzzle() -> Vector3: return player.cam.global_transform * (DATA[cur].pos * 0.8 + DATA[cur].muz + Vector3(0, 0, -0.1))
 func _spend(n: float) -> bool:
 	if player.over_t > 0.0: return true
+	if ammo[cur] >= n and Run.s.thrift > 0 and randf() < Run.s.thrift: return true
 	if ammo[cur] < n: Sfx.play("empty", -6); cd = 0.2; reload(); return false
 	ammo[cur] -= n; return true
 
@@ -98,16 +115,18 @@ func _aim(rng := 300.0) -> Dictionary:
 	return h if h else {position = o + l * rng}
 
 func _physics_process(dt: float) -> void:
-	if player.dead: Sfx.loop("lance_charge", false); Sfx.loop("sun", false); return
-	var rate: float = (1.6 if player.over_t > 0 else 1.0) * Run.s.rate; 
+	if player.dead: Sfx.loop("lance_charge", false); Sfx.loop("sun", false); Sfx.loop("volt", false); return
+	var rate: float = (1.6 if player.over_t > 0 else 1.0) * Run.rate()
 	cd -= dt * rate; altcd -= dt * Run.s.alt; _orbit(dt)
 	if rel > 0.0:
 		rel -= dt
 		if not _relin and rel < rel_max * 0.32: _relin = true; Sfx.play("reload_in", 1)
-		if rel <= 0.0: rel = 0.0; ammo[cur] = mag(cur); cd = minf(cd, 0.0)
+		if rel <= 0.0:
+			rel = 0.0; ammo[cur] = mag(cur); cd = minf(cd, 0.0)
+			if Run.s.clap > 0: Run.pulse(player.center(), 6.5, 45.0 * Run.s.clap, DATA[cur].col, "")
 	elif player._in("reload") or (ammo[cur] < 1.0 and cd <= 0.0): reload()
-	for i in 6:
-		if player._in("w%d" % (i + 1)): select(i)
+	for i in mini(9, slots.size()):
+		if player._in("w%d" % (i + 1)): select(slots[i])
 	if player._in("next"): _cycle(1)
 	if player._in("prev"): _cycle(-1)
 	var f: bool = bot_fire if G.bot else player._in("fire", false)
@@ -136,14 +155,12 @@ func _physics_process(dt: float) -> void:
 		5:
 			if f and cd <= 0.0 and _spend(1): _spray()
 			if a and altcd <= 0.0 and _spend(25): _flare()
+		_: ars.tick(cur, f, a, rate, dt)
 	Sfx.loop("sun", cur == 5 and f and rel <= 0.0, -8)
 	if cur != 2 or charge <= 0.0: Sfx.loop("lance_charge", false)
 
 func _cycle(d: int) -> void:
-	var i := cur
-	for k in 6:
-		i = posmod(i + d, 6)
-		if owned[i]: select(i); return
+	select(slots[posmod(slots.find(cur) + d, slots.size())])
 
 func _fx(c: Color, rec: float, r := 0.16) -> void:
 	_rec = minf(1.4, _rec + rec); kickv += rec * 0.018; Fx.flash(muzzle(), c, r, 0.07, false); Fx.glow(muzzle(), c, 7, 3.0, 0.08)
@@ -152,7 +169,8 @@ func _pixie() -> void:
 	cd = DATA[0].cd; _hue += 0.043; var c := G.rainbow(_hue); var m := muzzle(); var p: Vector3 = _aim().position
 	var d := (p - m).normalized(); if (p - player.eye()).length() < 1.5: d = player.look()
 	d = (d + Fx._rv() * 0.008).normalized()
-	G.fired += 1
+	G.fired += 1; _np += 1
+	if Run.s.pix2 > 0 and _np % 10 == 0: G.shots.fire(m, d * 120, Color(1, 0.8, 0.3), {dmg = 32.0 * Run.s.pix2, r = 0.13, weapon = 0, life = 1.6, long = 1.8, boom = 2.6})
 	for i in 1 + int(Run.s.pix): var dd: Vector3 = d if i == 0 else (d + player.cam.global_basis.x * 0.03 * (1 if i == 1 else -1)).normalized(); G.shots.fire(m, dd * 150, c if i == 0 else G.rainbow(_hue + 0.3 * i), {dmg = 13.0 if i == 0 else 8.0, r = 0.055, weapon = 0, life = 1.6, long = 1.4})
 	Sfx.play("pixie", -9, 1.0 + 0.06 * sin(_hue * 20)); _fx(c, 0.16, 0.1); _spin += 6
 
@@ -190,6 +208,7 @@ func _boom() -> void:
 			var l: Vector3 = player.look(); Sfx.play("boom_alt", 0, 1.3); for i in 3: Fx.ring(o + l * (2 + i * 2.2), G.RAINBOW[i + 2], 1.5 + i * 1.2, 0.3, l)
 			for e in get_tree().get_nodes_in_group("enemy"):
 				var d: Vector3 = e.center() - o; if d.length() - e.radius() < 10 and d.normalized().dot(l) > 0.6: G.shots.damage(e, 40, e.center(), l + Vector3.UP * 0.3, {weapon = 1, push = 12.0, tag = "FEEDBACK"})
+var _np := 0
 var _nb := 0
 var _ng := 0
 
@@ -225,20 +244,21 @@ func _lance(k: float, echo := 0.0) -> void:
 		var own = h.collider.get_meta("own") if h.collider.has_meta("own") else h.collider
 		if own in done: continue
 		done.append(own); G.shots.damage(h.collider, (170.0 if full else 56.0) * m, h.position, d, {weapon = 2, push = 9.0, tag = "SKEWERED" if done.size() > 1 else ""})
+	if full and Run.s.lan2 > 0: G.shots.blast(hits[0].position if hits else end, 3.4, 60.0 * Run.s.lan2 * m, DATA[2].col, {weapon = 2, tag = ""})
 	if full:
 		if echo <= 0.0: Fx.shake(0.3); G.hud.ripple(); player.velocity -= d * 4
 		if hits: # refraction: the beam splits into colours that jump to nearby targets
 			var p: Vector3 = hits[0].position; var n := 0
 			for e in get_tree().get_nodes_in_group("enemy"):
 				if e in done or e.center().distance_to(p) > 16 or n >= 5 + 3 * int(Run.s.lan): continue
-				Fx.beam(p, e.center(), G.RAINBOW[n % 7], 0.09, 0.45); G.shots.damage(e, 80 * m, e.center(), (e.center() - p).normalized(), {weapon = 2, tag = "REFRACTED", push = 5.0}); n += 1
+				Fx.beam(p, e.center(), G.RAINBOW[n % 7], 0.09, 0.45); G.shots.damage(e, 80 * m * (1.0 + 0.5 * Run.s.v_prism), e.center(), (e.center() - p).normalized(), {weapon = 2, tag = "REFRACTED", push = 5.0}); n += 1; if Run.s.v_prism > 0: e.chill_t = 2.5
 			for i in maxi(0, 7 - n): Fx.beam(p, p + (d + Fx._rv() * 0.9).normalized() * 6, G.RAINBOW[(n + i) % 7], 0.05, 0.3)
 
 func _gum() -> void:
 	cd = DATA[3].cd; _hue += 0.15; var c := G.rainbow(_hue); Sfx.play("gum", -1); _fx(c, 0.7, 0.22); G.fired += 1; _spin += 60
 	var d: Vector3 = (_aim().position - muzzle()).normalized(); if _aim().position.distance_to(player.eye()) < 2: d = player.look()
 	_ng += 1; var jaw: bool = Run.s.p_jaw > 0 and _ng % (5 - int(Run.s.p_jaw)) == 0; if jaw: Sfx.play("boom", -3, 0.7)
-	G.shots.fire(muzzle(), (d + Vector3.UP * 0.06) * 42 + player.velocity * 0.3, c, {dmg = 112.0 * (2.0 if jaw else 1.0), r = 0.42 if jaw else 0.2, weapon = 3, life = 2.0, grav = 20.0, bounce = 3, boom = 6.2 if jaw else 4.4, clus = 2 * int(Run.s.gum) + (6 if jaw and Run.has("crash") else 0)})
+	G.shots.fire(muzzle(), (d + Vector3.UP * 0.06) * 42 + player.velocity * 0.3, c, {dmg = 112.0 * (2.0 if jaw else 1.0), r = 0.42 if jaw else 0.2, weapon = 3, life = 2.0 + 0.5 * Run.s.gum2, grav = 20.0, bounce = 3 + 2 * int(Run.s.gum2), bk = 0.25 * Run.s.gum2, boom = 6.2 if jaw else 4.4, clus = 2 * int(Run.s.gum) + (6 if jaw and Run.has("crash") else 0)})
 
 # --- HALO: a disc that cuts through enemies, bounces, and comes home. Catching it returns the round.
 func _disc() -> void:

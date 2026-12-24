@@ -22,7 +22,9 @@ func _take(col: Color) -> MeshInstance3D:
 ## o: dmg, r, life, enemy(bool), grav, bounce, home(Node), boom, weapon, tag, kind, long
 func fire(pos: Vector3, vel: Vector3, col: Color, o: Dictionary) -> Dictionary:
 	var s := {pos = pos, vel = vel, col = col, dmg = 5.0, r = 0.12, life = 3.0, enemy = false, grav = 0.0, bounce = 0, home = null, boom = 0.0, weapon = -1, tag = "", kind = "", long = 1.0, t = 0.0, pulse = 0.0}
-	s.merge(o, true); s.m = _take(col); list.append(s); _place(s); return s
+	s.merge(o, true); s.m = _take(col)
+	if s.has("mdl"): s.nd = G.model(s.mdl); add_child(s.nd); s.m.visible = false
+	list.append(s); _place(s); return s
 
 func eshot(pos: Vector3, dir: Vector3, speed: float, col: Color, dmg := 8.0, r := 0.26, o := {}) -> void:
 	var p := {dmg = dmg, r = r, enemy = true, life = 6.0}; p.merge(o, true)
@@ -31,11 +33,15 @@ func eshot(pos: Vector3, dir: Vector3, speed: float, col: Color, dmg := 8.0, r :
 func _place(s: Dictionary) -> void:
 	var l: float = clampf(s.vel.length() * 0.012 * s.long, 1.0, 9.0) if not s.enemy else 1.0
 	var b := Basis()
+	if s.has("nd"):
+		var f := Vector3(s.vel.x, 0, s.vel.z); s.nd.global_transform = Transform3D((Basis.looking_at(f) if f.length() > 0.5 else Basis()).scaled(Vector3.ONE * s.get("msc", 1.0)), s.pos - Vector3.UP * s.r); return
+	if s.has("on"): var w: float = 1.0 + 0.1 * sin(s.t * 7.0); s.m.global_transform = Transform3D(Fx._along(s.on).scaled_local(Vector3(s.r * 1.5 * w, s.r * 0.65 / w, s.r * 1.5 * w)), s.pos); return
 	if s.kind == "disc": s.m.global_transform = Transform3D(b.scaled(Vector3(s.r * 1.9, s.r * 0.3, s.r * 1.9)), s.pos); return
 	if l > 1.2: b = Fx._along(s.vel.normalized())
 	s.m.global_transform = Transform3D(b.scaled_local(Vector3(s.r, s.r * l, s.r)), s.pos)
 
 func kill(i: int) -> void:
+	if list[i].has("nd"): list[i].nd.queue_free()
 	list[i].m.visible = false; _pool.append(list[i].m); list.remove_at(i)
 
 func clear(only_enemy := false) -> void:
@@ -45,6 +51,9 @@ func clear(only_enemy := false) -> void:
 			kill(i)
 	for w in waves: w.m.queue_free()
 	waves.clear()
+	if not only_enemy:
+		for x in screens: x.m.queue_free()
+		screens.clear()
 
 ## Expanding floor ring the player has to jump.
 func shockwave(pos: Vector3, col: Color, maxr := 26.0, speed := 15.0, dmg := 16.0) -> void:
@@ -89,6 +98,89 @@ func _ric(s: Dictionary, col: Object, p: Vector3) -> void:
 func _cluster(s: Dictionary, pos: Vector3) -> void:
 	for i in int(s.get("clus", 0)): var a := randf() * TAU; fire(pos + Vector3.UP * 0.2, Vector3(cos(a) * 7, 9, sin(a) * 7), G.rainbow(randf()), {dmg = s.dmg * 0.45, r = 0.14, weapon = s.weapon, life = 1.3, grav = 24.0, bounce = 1, boom = 2.6})
 
+	match s.get("sub", ""):
+		"flak":
+			for i in 12 + 4 * int(Run.s.con): G.player.guns.ars._shard(pos + Vector3.UP * 0.2, (Fx._rv() + Vector3.UP * 0.35).normalized() * randf_range(30, 55), 18.0)
+		"goo":
+			for i in 6: var a := i * TAU / 6 + randf(); fire(pos + Vector3.UP * 0.3, Vector3(cos(a) * 7, 8, sin(a) * 7), s.col, G.player.guns.ars._glob(30.0))
+
+# ---- shots with a mind of their own (see arsenal.gd). Each returns true once it has been handled this step.
+func _special(s: Dictionary, i: int, dt: float, sp: PhysicsDirectSpaceState3D) -> bool:
+	var es := get_tree().get_nodes_in_group("enemy").filter(func(e): return e.get("state") != "spawn")   # nobody can be hurt while appearing
+	match s.kind:
+		"goo":
+			if not s.has("on"): return false
+			for e in es: if e.near(s.pos) < 1.3 + s.r: s.life = 0.0; break
+			_place(s); return true
+		"pulse":
+			if randf() < dt * 30: Fx.burst(s.pos, s.col, 1, 4, 0.1, 0.35, Vector3.ZERO, 0)
+		"rocket": Fx._emit(Fx.puffs, s.pos, -s.vel * 0.06 + Fx._rv(), Color(1, 0.5, 0.3) * 0.6, 0.35, 0.35, -1.0, 2.0)
+		"nuke":
+			var pl = G.player; var to: Vector3 = pl.guns._aim(160.0).position - s.pos; var v: float = minf(34.0, s.vel.length() + dt * 9.0)
+			if to.length() > 1.0: s.vel = s.vel.lerp(to.normalized() * v, clampf(dt * 3.2, 0, 1)).normalized() * v
+			Fx._emit(Fx.puffs, s.pos - s.vel.normalized() * 0.5, -s.vel * 0.1 + Fx._rv() * 1.5, G.rainbow(s.t) * 0.7, 0.8, 0.6, -1.0, 2.0); Fx.burst(s.pos, s.col, 1, 5, 0.12, 0.3, -s.vel.normalized())
+		"disco":
+			var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(s.pos, s.pos + s.vel * dt + s.vel.normalized() * s.r, G.L_WORLD | G.L_ENEMY))   # must reach past the plain hit test below, or that one eats the shell
+			if h or s.life < 0.1: _disco(h.position + h.normal if h else s.pos); _drop(s, i); return true
+		"zap":
+			s.pulse -= dt; var a := s.pos as Vector3; var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + s.vel * dt + s.vel.normalized() * 0.5, G.L_WORLD)); if h: s.vel = Vector3.ZERO
+			s.pos += s.vel * dt; s.m.global_transform = Transform3D(Basis().scaled(Vector3.ONE * s.r * randf_range(0.85, 1.2)), s.pos)
+			if s.pulse <= 0.0:
+				s.pulse = 0.22; var n := 0; es.sort_custom(func(x, y): return x.near(s.pos) < y.near(s.pos))
+				for e in es:
+					if n >= s.arcs or e.near(s.pos) > 8.5: break
+					n += 1; G.player.guns.ars._bolt(s.pos, e.center(), s.col, 0.05); damage(e, s.dmg, e.center(), Vector3.UP, {weapon = 12, tag = "", push = 0.5}); if e.has_method("pull"): e.pull((s.pos - e.center()).normalized() * 1.5)
+				if n > 0: Sfx.at("volt_ball", s.pos, -8, 1.6)
+			return true
+		"toy": _toy(s, i, dt, sp, es); return true
+	return false
+
+## Wind-ups run along the floor toward the closest enemy and hop over whatever is in the way.
+func _toy(s: Dictionary, i: int, dt: float, sp: PhysicsDirectSpaceState3D, es: Array) -> void:
+	var t = null; var bd := 60.0
+	for e in es: if e.near(s.pos) < bd: bd = e.near(s.pos); t = e
+	if t and bd < 0.9: blast(s.pos, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = "WOUND UP"}); _drop(s, i); return
+	if t and s.has("run"):
+		var to: Vector3 = t.center() - s.pos; to.y = 0; var hv := Vector3(s.vel.x, 0, s.vel.z).lerp(to.normalized() * 15.0, 1.0 - exp(-dt * 7.0)); s.vel.x = hv.x; s.vel.z = hv.z
+	s.vel.y -= 26.0 * dt; var a: Vector3 = s.pos; var b: Vector3 = a + s.vel * dt; var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(a, b + s.vel.normalized() * s.r, G.L_WORLD))
+	if h:
+		b = h.position + h.normal * (s.r + 0.02); s.run = true; Sfx.at("toy_hop", b, -8)
+		if h.normal.y > 0.5: s.vel.y = 11.0 if t and t.center().y > b.y + 1.8 and bd < 9.0 else 5.0
+		else: s.vel = s.vel.bounce(h.normal) * 0.5; s.vel.y = 12.0
+	s.pos = b; _place(s)
+
+## Glass Wall: a pane that swallows enemy bullets from either side.
+var screens := []
+func screen(pos: Vector3, n: Vector3, r: float, t: float, col: Color) -> void:
+	var m := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = r; cy.bottom_radius = r; cy.height = 0.04; cy.radial_segments = 6
+	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; mt.albedo_color = Color(col, 0.22); cy.material = mt; m.mesh = cy
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.global_transform = Transform3D(Fx._along(n), pos); screens.append({m = m, pos = pos, n = n, r = r, t = t, mt = mt, col = col}); Fx.ring(pos, col, r * 1.4, 0.4, n)
+func _screened(a: Vector3, b: Vector3) -> bool:
+	for x in screens:
+		var u: float = (a - x.pos).dot(x.n); var v: float = (b - x.pos).dot(x.n)
+		if u * v <= 0.0 and a.lerp(b, u / (u - v) if u != v else 0.0).distance_to(x.pos) < x.r: Fx.ring(a, x.col, 0.9, 0.2, x.n); Sfx.at("shield", a, -8, 1.4); return true
+	return false
+
+## Everyone near a mirror ball drops what they are doing and dances. Bosses are too proud, so the light burns them instead.
+var balls := 0           # disco balls opened so far
+func _disco(pos: Vector3) -> void:
+	balls += 1
+	var gen: int = G.level.gen; var n := G.model("mirrorball"); add_child(n); n.global_position = pos; var up := sp_up(pos); var life: float = 4.5 + 2.0 * Run.s.gli; var acc := 0.0; var t := 0.0; Sfx.at("disco", pos, 6); G.hud.toast("DISCO", 1.0)
+	while life > 0.0:
+		await get_tree().physics_frame
+		if not is_instance_valid(n): return
+		if gen != G.level.gen or G.player == null: n.queue_free(); return
+		var dt := get_physics_process_delta_time(); life -= dt; acc += dt; t += dt; n.global_position = pos.lerp(up, minf(1.0, t * 2.5)); n.rotate_y(dt * 4.0); n.scale = Vector3.ONE * minf(1.0, life * 5.0 + 0.05) * 1.3
+		if acc < 0.2: continue
+		acc = 0.0; if fmod(t, 0.8) < 0.2: Sfx.at("disco", n.global_position, 4)
+		for i in 5: var q := n.global_position + (Fx._rv() + Vector3.DOWN * 0.7).normalized() * 11.0; Fx.beam(n.global_position, q, G.rainbow(randf()), 0.06, 0.24)
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if e.near(pos) > 12.0: continue
+			if e.has_method("party"): e.party(0.6)
+			else: damage(e, 11, e.center(), Vector3.UP, {weapon = 11, quiet = true})
+	Fx.confetti(n.global_position, Color.WHITE, 40, 10, 0.2, true); Sfx.at("crack", n.global_position, 0, 1.5); n.queue_free()
+func sp_up(p: Vector3) -> Vector3: var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.UP * 4.0, G.L_WORLD)); return h.position + Vector3.DOWN * 0.8 if h else p + Vector3.UP * 3.0
+
 func _drop(s: Dictionary, i: int) -> void:
 	if i < list.size() and is_same(list[i], s): kill(i); return
 	for k in list.size(): if is_same(list[k], s): kill(k); return
@@ -108,6 +200,7 @@ func _physics_process(dt: float) -> void:
 			if s.boom > 0 and not s.enemy: blast(s.pos, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, s.pos)
 			_drop(s, i); continue
 		if s.kind == "disc" and _disc(s, i, dt, sp, pl): continue
+		if s.kind != "" and pl and _special(s, i, dt, sp): continue
 		if s.home != null and is_instance_valid(s.home) and not s.home.is_queued_for_deletion():
 			var tp: Vector3 = s.home.center(); var v: float = s.vel.length()
 			s.vel = s.vel.lerp((tp - s.pos).normalized() * v, clampf(dt * s.get("turn", 9.0), 0, 1)).normalized() * v
@@ -115,6 +208,7 @@ func _physics_process(dt: float) -> void:
 		var a: Vector3 = s.pos; var b: Vector3 = a + s.vel * dt
 		var q := PhysicsRayQueryParameters3D.create(a, b + s.vel.normalized() * s.r * 0.5, G.L_WORLD if s.enemy else G.L_WORLD | G.L_ENEMY)
 		var h := sp.intersect_ray(q)
+		if s.enemy and screens and _screened(a, b): _drop(s, i); continue
 		if s.enemy and pl and not pl.dead:
 			var pc: Vector3 = pl.global_position; pc.y = clampf(b.y, pc.y + 0.3, pc.y + pl.height() - 0.2)
 			var cl := Geometry3D.get_closest_point_to_segment(pc, a, b)
@@ -127,9 +221,11 @@ func _physics_process(dt: float) -> void:
 			if s.kind == "hole" and not is_en or s.kind == "hole":
 				_hole(h.position + h.normal * 1.2, s); _drop(s, i); continue
 			if s.bounce > 0 and not is_en:
-				s.bounce -= 1; s.vel = s.vel.bounce(h.normal) * 0.78; s.pos = h.position + h.normal * (s.r + 0.03)
+				s.bounce -= 1; s.dmg *= 1.0 + s.get("bk", 0.0); s.vel = s.vel.bounce(h.normal) * 0.78; s.pos = h.position + h.normal * (s.r + 0.03)
 				if not s.enemy: Sfx.at("gum_bounce", s.pos, -4); Fx.dab(h.position, s.col, 0.6); Fx.burst(s.pos, s.col, 5, 5)
 				_place(s); continue
+			if s.kind == "goo" and not is_en and s.r < 0.4:
+				s.on = h.normal; s.pos = h.position + h.normal * s.r * 0.3; s.vel = Vector3.ZERO; s.life = s.hold; Sfx.at("goo_stick", s.pos, -4); Fx.dab(h.position, s.col, 0.6); _place(s); continue
 			if s.boom > 0.0 and not s.enemy: blast(h.position, s.boom, s.dmg, s.col, {weapon = s.weapon, tag = s.tag}); _cluster(s, h.position + h.normal * 0.4)
 			else:
 				if is_en: damage(hitcol, s.dmg, h.position, s.vel.normalized(), {weapon = s.weapon, tag = s.tag, push = 1.2}); if s.weapon == 0 and Run.s.n_ric > 0 and not s.has("ric") and randf() < Run.s.n_ric: _ric(s, hitcol, h.position)
@@ -137,6 +233,9 @@ func _physics_process(dt: float) -> void:
 				Fx.burst(h.position, s.col, 5 if not s.enemy else 4, 7, 0.09, 0.3, h.normal)
 			_drop(s, i); continue
 		s.pos = b; _place(s)
+	for i in range(screens.size() - 1, -1, -1):
+		var x: Dictionary = screens[i]; x.t -= dt; x.mt.albedo_color.a = 0.22 * minf(1.0, x.t) + 0.04 * sin(x.t * 9.0)
+		if x.t <= 0.0: x.m.queue_free(); screens.remove_at(i)
 	for i in range(waves.size() - 1, -1, -1):
 		if G.frozen > 0.0: break
 		if i >= waves.size(): continue

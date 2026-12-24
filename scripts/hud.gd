@@ -161,6 +161,7 @@ func _icon(n: Control, c: Vector2, k: String, gun := 0, s := 1.0, col := Color.W
 		"flame": _circ(n, c + Vector2(0, 20) * s, 32 * s, col); P.call([[-32, 18], [-26, -20], [-10, -4], [4, -58], [22, -14], [30, -26], [32, 18]])
 		"shield": P.call([[0, -54], [44, -36], [38, 14], [0, 54], [-38, 14], [-44, -36]])
 		"shard": P.call([[0, -54], [32, -8], [0, 54], [-32, -8]])
+		"duck": _circ(n, c + Vector2(12, -24) * s, 24 * s, col); P.call([[-52, -8], [-30, 4], [34, 0], [40, 22], [20, 46], [-24, 46], [-46, 24]]); P.call([[32, -34], [60, -22], [32, -12]])
 		"gun":
 			match gun:
 				0: P.call([[-54, -20], [50, -20], [58, -8], [50, 6], [-54, 6]]); P.call([[-44, 6], [-16, 6], [-24, 42], [-50, 42]])
@@ -168,6 +169,15 @@ func _icon(n: Control, c: Vector2, k: String, gun := 0, s := 1.0, col := Color.W
 				2: P.call([[-60, -4], [64, -8], [64, 0], [-60, 10]]); P.call([[-22, -22], [16, -22], [16, -12], [-22, -12]]); P.call([[-44, 8], [-24, 8], [-32, 38], [-50, 38]])
 				4: _arc(n, c + Vector2(0, -6) * s, 34 * s, 0, TAU, 28, col, 14 * s); _circ(n, c + Vector2(0, -6) * s, 10 * s, col); P.call([[-14, 26], [10, 26], [2, 56], [-20, 56]])
 				5: for i in 8: var a := i * TAU / 8; _poly(n, PackedVector2Array([c + Vector2(0, -56 * s).rotated(a), c + Vector2(11 * s, -26 * s).rotated(a), c + Vector2(-11 * s, -26 * s).rotated(a)]), col); if i == 0: _circ(n, c, 22 * s, col)
+				6: P.call([[-54, -12], [2, -12], [2, 12], [-54, 12]]); P.call([[2, -26], [58, -20], [58, -12], [2, -14]]); P.call([[2, 14], [58, 12], [58, 20], [2, 26]]); _circ(n, c + Vector2(40, 0) * s, 9 * s, col); P.call([[-46, 12], [-24, 12], [-32, 42], [-52, 42]])
+				7: P.call([[-54, -18], [14, -18], [14, 16], [-54, 16]]); P.call([[14, -20], [36, -34], [36, 32], [14, 18]]); for q in [[46, -26], [56, -4], [46, 20]]: _circ(n, c + Vector2(q[0], q[1]) * s, 6 * s, col); if q[1] == 20: P.call([[-46, 16], [-22, 16], [-30, 44], [-52, 44]])
+				8: _circ(n, c + Vector2(-20, -24) * s, 22 * s, col); P.call([[-54, -6], [30, -6], [48, -18], [48, 28], [30, 16], [-54, 16]]); _circ(n, c + Vector2(48, 40) * s, 8 * s, col); P.call([[-46, 16], [-24, 16], [-32, 46], [-52, 46]])
+				9: for q in [[-20, -18], [16, -18], [-38, 13], [-2, 13], [34, 13]]: _poly(n, PackedVector2Array(range(6).map(func(z): return c + (Vector2(q[0], q[1]) + Vector2(0, -19).rotated(z * TAU / 6)) * s)), col)
+				10: P.call([[-30, 44], [-30, -14], [-16, -42], [16, -42], [30, -14], [30, 44], [15, 32], [0, 44], [-15, 32]]); for q in [-11, 11]: _circ(n, c + Vector2(q, -12) * s, 6 * s, Color(INK, col.a))
+				11: _circ(n, c + Vector2(0, 6) * s, 36 * s, col); P.call([[-3, -58], [3, -58], [3, -28], [-3, -28]]); for q in [[-14, -8], [10, -12], [0, 10], [-18, 18], [18, 16]]: P.call([[q[0], q[1]], [q[0] + 2, q[1]], [q[0] + 2, q[1] + 2]]); _circ(n, c + Vector2(q[0], q[1]) * s, 4.5 * s, Color(INK, col.a * 0.8))
+				12: P.call([[-54, 8], [-54, -8], [-14, -8], [-14, 8]]); P.call([[-18, -10], [8, -40], [52, -30], [50, -20], [12, -28], [-8, -4]]); P.call([[-18, 10], [8, 40], [52, 30], [50, 20], [12, 28], [-8, 4]]); P.call([[0, -4], [28, -12], [24, -1], [54, -3], [22, 13], [26, 3]])
+				13: for q in [-26, 0, 26]: P.call([[-46, q - 9], [22, q - 9], [46, q], [22, q + 9], [-46, q + 9]])
+				14: _circ(n, c + Vector2(0, -4) * s, 32 * s, col); for q in [-18, 18]: _circ(n, c + Vector2(q, 36) * s, 13 * s, col); _circ(n, c + Vector2(q * 0.6, -8) * s, 5.5 * s, Color(INK, col.a)); if q == 18: P.call([[-3, -58], [3, -58], [3, -34], [-3, -34]]); _circ(n, c + Vector2(0, -56) * s, 7 * s, col)
 				3: _circ(n, c + Vector2(-6, -16) * s, 26 * s, col); P.call([[-54, -4], [54, -4], [54, 16], [-54, 16]]); P.call([[-46, 16], [-22, 16], [-30, 46], [-52, 46]])
 
 func start() -> void: menu.visible = false; mode = "play"
@@ -206,7 +216,7 @@ func _lock_watch(rd: float) -> void:   # Esc in a browser only releases the mous
 	if _had or _wait > 1.5: _had = false; _wait = 0.0; _lost = Time.get_ticks_msec(); _pause(true)
 func _pause_menu() -> void:
 	mode = "pause"; var v := _col(); _veil(); v.add_child(_lab("PAUSED", 72, disp)); v.add_child(_btn("RESUME", _resume, G.RAINBOW[3])); v.add_child(_btn("SETTINGS", func(): _settings(_pause_menu), G.RAINBOW[5])); v.add_child(_btn("ABANDON RUN", func(): _pause(false); G.playing = false; G.level.gen += 1; results(false), G.RAINBOW[1]))
-	var k := _lab(G.keys("WASD move   SPACE jump x2   SHIFT dash   CTRL slide, slam in air\nLMB fire   RMB alt fire   E grapple   F kick / parry   R reload   Q ultimate   1-6 or wheel swap"), 18, fnum, Color.WHITE); k.add_theme_constant_override("outline_size", 8); k.add_theme_color_override("font_outline_color", INK); v.add_child(k); _first(v)
+	var k := _lab(G.keys("WASD move   SPACE jump x2   SHIFT dash   CTRL slide, slam in air\nLMB fire   RMB alt fire   E grapple   F kick / parry   R reload   Q ultimate   number keys or wheel swap"), 18, fnum, Color.WHITE); k.add_theme_constant_override("outline_size", 8); k.add_theme_color_override("font_outline_color", INK); v.add_child(k); _first(v)
 	if Run.order:
 		var b := _panel(Color(1, 1, 1, 0.93), 22); menu.add_child(b); b.grow_horizontal = Control.GROW_DIRECTION_BEGIN; b.grow_vertical = Control.GROW_DIRECTION_BOTH; b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); b.offset_right = -70; b.offset_left = -70; var g := VBoxContainer.new(); g.add_theme_constant_override("separation", 5); b.add_child(g); g.add_child(_lab("UPGRADES", 24, disp))
 		var gr := GridContainer.new(); gr.columns = 1 if Run.order.size() < 13 else 2; gr.add_theme_constant_override("h_separation", 26); g.add_child(gr)
@@ -321,11 +331,11 @@ func _draw_hud() -> void:
 	# weapon, bottom right
 	var wx := S.x - 400; var wy := S.y - 92; _para(wx, wy, 340, 48, Color(INK, 0.85)); var mg: float = gn.mag(gn.cur); var am: float = gn.ammo[gn.cur] / mg if p.over_t <= 0 else 1.0; var seg: int = 24 if mg > 24 else int(mg); var few: bool = am <= 0.25 and p.over_t <= 0; if gn.rel > 0: am = 1.0 - gn.rel / gn.rel_max
 	for i in seg: var sw := 330.0 / seg; _para(wx + 5 + i * sw, wy + 5, sw - 3, 38, (Color(1, 1, 1, 0.55) if gn.rel > 0 else (Color(1, 0.25, 0.35) if few else gd.col)) if i < am * seg - 0.01 else Color(1, 1, 1, 0.1))
-	_txt(disp, Vector2(wx + 4, wy - 14), "--" if p.over_t > 0 else str(int(gn.ammo[gn.cur])), 40, Color(1, 0.4, 0.45) if few else Color.WHITE, 0, -1, 11); _txt(fnum, Vector2(wx + 78, wy - 16), "/ %d" % mg, 22, Color.WHITE, 0, -1, 8); _txt(disp, Vector2(wx - 60, wy - 16), gd.name, 20, Color.WHITE, 2, 400, 9)
+	_txt(disp, Vector2(wx + 4, wy - 14), "--" if p.over_t > 0 else str(int(gn.ammo[gn.cur])), 40, Color(1, 0.4, 0.45) if few else Color.WHITE, 0, -1, 11); _txt(fnum, Vector2(wx + 78, wy - 16), "/ %d" % mg, 22, Color.WHITE, 0, -1, 8); _txt(disp, Vector2(wx - 60, wy - 16), gd.name, 20 if gd.name.length() < 13 else 15, Color.WHITE, 2, 400, 9)
 	if gn.rel > 0: _arc(view, c, 44, 0, TAU, 48, Color(INK, 0.6), 9); _arc(view, c, 44, -PI / 2, -PI / 2 + TAU * am, 48, gd.col, 5); _txt(fnum, c + Vector2(-100, 76), "RELOADING", 19, Color.WHITE, 1, 200, 8)
 	elif few: _txt(fnum, c + Vector2(-100, 76), "R  RELOAD", 20, Color(1, 0.55, 0.55).lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 9)), 1, 200, 8) 
-	var sl := 0
-	for i in 6: if gn.owned[i]: var sx := wx + 10 + sl * 84; sl += 1; _para(sx, wy + 54, 78, 20, gn.DATA[i].col if i == gn.cur else Color(INK, 0.75)); _txt(fnum, Vector2(sx + 8, wy + 70), str(i + 1), 17, INK if i == gn.cur else Color.WHITE); _para(sx + 26, wy + 61, 44 * gn.ammo[i] / gn.mag(i), 6, INK if i == gn.cur else gn.DATA[i].col)
+	var sw2 := minf(84.0, 336.0 / gn.slots.size())
+	for k in gn.slots.size(): var i: int = gn.slots[k]; var sx: float = wx + 10 + k * sw2; _para(sx, wy + 54, sw2 - 6, 20, gn.DATA[i].col if i == gn.cur else Color(INK, 0.75)); _txt(fnum, Vector2(sx + 8, wy + 70), str(k + 1), 17, INK if i == gn.cur else Color.WHITE); _para(sx + 26, wy + 61, (sw2 - 40) * gn.ammo[i] / gn.mag(i), 6, INK if i == gn.cur else gn.DATA[i].col)
 	if gn.altcd > 0.05: _para(wx + 5, wy - 8, 330 * clampf(gn.altcd / gn.alt_max, 0, 1), 5, gd.col); _txt(fnum, Vector2(wx - 74, wy + 2), "%.0f" % ceilf(gn.altcd), 18, Color(1, 1, 1, 0.9), 2, 64, 7)
 	# style, right
 	if G.style > 4:
@@ -387,9 +397,23 @@ func _cross(p, gn, c: Vector2, t: float) -> void:
 		3: for i in 3: view.draw_line(c + Vector2(-12 + i * 3, 13 + i * 9), c + Vector2(12 - i * 3, 13 + i * 9), INK, 6); view.draw_line(c + Vector2(-11 + i * 3, 13 + i * 9), c + Vector2(11 - i * 3, 13 + i * 9), Color.WHITE, 3)
 		4: _arc(view, c, 20 + gn._rec * 10, 0.5, PI - 0.5, 14, INK, 7); _arc(view, c, 20 + gn._rec * 10, 0.55, PI - 0.55, 14, Color.WHITE, 3); _arc(view, c, 20 + gn._rec * 10, PI + 0.5, TAU - 0.5, 14, INK, 7); _arc(view, c, 20 + gn._rec * 10, PI + 0.55, TAU - 0.55, 14, Color.WHITE, 3)
 		5: for i in 8: var d := Vector2.RIGHT.rotated(i * PI / 4 + t); view.draw_line(c + d * 23, c + d * 32, INK, 6); view.draw_line(c + d * 24, c + d * 31, Color.WHITE, 3)
+		6: for i in 2: var d := Vector2.UP * (1 - i * 2); _poly(view, PackedVector2Array([c + d * (sp + 3) - Vector2(8, 0), c + d * (sp + 3) + Vector2(8, 0), c + d * (sp + 17)]), INK); _poly(view, PackedVector2Array([c + d * (sp + 5) - Vector2(5, 0), c + d * (sp + 5) + Vector2(5, 0), c + d * (sp + 13)]), Color.WHITE)
+		7: for i in 6: var q: Vector2 = c + Vector2.RIGHT.rotated(i * PI / 3) * (24 + gn._rec * 12); _circ(view, q, 5.5, INK); _circ(view, q, 3.5, Color.WHITE)
+		8, 14: _arc(view, c, 22 + gn._rec * 8, 0.3, PI - 0.3, 18, INK, 7); _arc(view, c, 22 + gn._rec * 8, 0.35, PI - 0.35, 18, Color.WHITE, 3)
+		9: for i in 6: var d := Vector2.UP.rotated(i * PI / 3); var e := Vector2.UP.rotated((i + 1) * PI / 3); view.draw_line(c + d * 20, c + e * 20, INK, 6); view.draw_line(c + d * 20, c + e * 20, col if gn.ars.tags else Color.WHITE, 2.5)
+		10: _arc(view, c, 20, 0, TAU, 32, INK, 6); _arc(view, c, 20, 0, TAU, 32, Color.WHITE, 2.5); _seen(p, col)
+		11: for i in 4: var d := Vector2.ONE.normalized().rotated(i * PI / 2 + t * 0.7); view.draw_line(c + d * (sp + 3), c + d * (sp + 14), INK, 6); view.draw_line(c + d * (sp + 4), c + d * (sp + 13), G.rainbow(t * 0.3 + i * 0.25), 3)
+		12: for i in 3: var d := Vector2.UP.rotated(i * TAU / 3 + gn._rec); _arc(view, c, 24, d.angle() - 0.45, d.angle() + 0.45, 10, INK, 7); _arc(view, c, 24, d.angle() - 0.4, d.angle() + 0.4, 10, Color.WHITE, 3)
+		13: var m: int = gn.ars.most(); for i in m: var q: Vector2 = c + Vector2.UP.rotated(i * TAU / m) * 24; _circ(view, q, 6.5, INK); _circ(view, q, 4.5, col if i < gn.ars.loaded else Color(1, 1, 1, 0.45))
 	_circ(view, c, 4.2, INK); _circ(view, c, 2.5, col.lerp(Color.WHITE, 0.4))
 	if hit_t > 0: var hc: Color = Color(1, 0.86, 0.15) if hit_crit else Color.WHITE; hc.a = hit_t; for i in 4: var d := Vector2.ONE.normalized().rotated(i * PI / 2); var o := 11 + (1 - hit_t) * 8; view.draw_line(c + d * (o - 1), c + d * (o + 12), Color(INK, hit_t), 6); view.draw_line(c + d * o, c + d * (o + 11), hc, 3)
 	if kill_t > 0: _arc(view, c, 30 + (1 - kill_t) * 26, 0, TAU, 40, Color(G.rainbow(t), kill_t), 5 * kill_t + 1)
+
+## Ghostlight: everyone hostile shows up, walls or not.
+func _seen(p, col: Color) -> void:
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var w: Vector3 = e.center(); if p.cam.is_position_behind(w): continue
+		var q: Vector2 = p.cam.unproject_position(w); var r := clampf(320.0 / maxf(1.0, w.distance_to(p.eye())), 7, 40); for i in 4: var d := Vector2.UP.rotated(i * PI / 2); var f := Vector2.UP.rotated((i + 1) * PI / 2); view.draw_line(q + d * r, q + f * r, Color(INK, 0.6), 5); view.draw_line(q + d * r, q + f * r, Color(col, 0.85), 2)
 
 func _hurts(p, c: Vector2) -> void:
 	for h in hurts: var d: Vector3 = h.p - p.global_position; var a = -Vector2(-d.z, d.x).angle_to(Vector2.RIGHT) + p.yaw; _arc(view, c, 132, a - PI / 2 - 0.3, a - PI / 2 + 0.3, 16, Color(1, 0.12, 0.35, 1 - h.t), 12)
